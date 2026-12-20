@@ -10,7 +10,7 @@
 
 Um fork aprimorado do **Apple Music TV** para **Android TV / Google TV / Fire TV**, focado em uma experiência visual refinada no novo padrão **Liquid Glass Blue (`#0091FF`)**, suporte **100% bilíngue (PT-BR / EN)**, capa animada 1x1 otimizada para TV, letras sincronizadas fluidas e inicialização de áudio mais rápida.
 
-> **Créditos:** Este projeto é um fork do repositório original **apple-music-tv**, mantendo a arquitetura base e adicionando melhorias visuais, de localização e de reprodução.
+> **Créditos:** Este projeto é um fork do repositório original **apple-music-tv (https://github.com/JObersi10/apple-music-tv)**, mantendo a arquitetura base e adicionando melhorias visuais, de localização e de reprodução.
 
 ### ✨ Principais Melhorias deste Fork
 
