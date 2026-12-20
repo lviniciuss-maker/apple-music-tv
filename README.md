@@ -6,6 +6,10 @@
 
 ---
 
+<img width="600" height="338" alt="gif-brit" src="https://github.com/user-attachments/assets/ef14c6f6-5cde-4acb-b136-dc490fd4b335" />
+
+---
+
 ## 🇧🇷 Português (Brasil)
 
 Um fork aprimorado do **Apple Music TV** para **Android TV / Google TV / Fire TV**, focado em uma experiência visual refinada no novo padrão **Liquid Glass Blue (`#0091FF`)**, suporte **100% bilíngue (PT-BR / EN)**, capa animada 1x1 otimizada para TV, letras sincronizadas fluidas e inicialização de áudio mais rápida.
