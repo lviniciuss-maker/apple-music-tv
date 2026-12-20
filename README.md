@@ -6,7 +6,7 @@
 
 ---
 
-<img width="600" height="338" alt="gif-brit" src="https://github.com/user-attachments/assets/ef14c6f6-5cde-4acb-b136-dc490fd4b335" />
+<p align="center"><img width="600" height="338" alt="gif-brit" src="https://github.com/user-attachments/assets/ef14c6f6-5cde-4acb-b136-dc490fd4b335" /></p>
 
 ---
 
