@@ -1,106 +1,99 @@
-<div align="center">
+# Apple Music TV — Fork Bilíngue & Liquid Glass Blue
 
-![Apple Music TV](images/banner.svg)
-
-# Apple Music TV
-
-**A native, open-source Apple Music client for Android TV, Google TV, and Fire TV** — NVIDIA Shield, Chromecast with Google TV, and the Fire TV Stick included. Standalone, on-device playback; bring your own subscription.
-
-[![Download APK](https://img.shields.io/badge/Download-APK-FA233B?style=for-the-badge&logo=android&logoColor=white)](https://github.com/JObersi10/apple-music-tv/releases/download/dev/app-debug.apk)
-[![Releases](https://img.shields.io/badge/All-Releases-333?style=for-the-badge&logo=github&logoColor=white)](https://github.com/JObersi10/apple-music-tv/releases)
-
-![status](https://img.shields.io/badge/status-active-brightgreen) ![platform](https://img.shields.io/badge/platform-Fire%20TV%20%7C%20Android%20TV%20%7C%20Google%20TV-blue) ![license](https://img.shields.io/badge/license-GPL--3.0-blue)
-
-<br>
-
-<img src="images/nowplaying.gif" alt="Now Playing demo" width="640">
-
-</div>
-
-> Bring your own Apple Music subscription. Streams are decrypted locally for personal playback only. Not affiliated with Apple. No analytics, no tracking, no backend of our own — see **[Privacy](PRIVACY.md)** for every service the app talks to and why.
+<p align="center">
+  <strong>🇧🇷 Português (Brasil)</strong> &nbsp;|&nbsp; <a href="#english"><strong>🇺🇸 English</strong></a>
+</p>
 
 ---
 
-## Features
+## 🇧🇷 Português (Brasil)
 
-- **Listen Now, Browse, Library, Search** — Apple's real editorial shelves, laid out for a remote.
-- **Now Playing** with a live, beat-reactive album-colour background, **motion album art**, and **word-by-word synced lyrics** — plus **translation** and **pronunciation** (romaji / pinyin, downloadable kanji pack) in your language.
-- **Apple Music Sing** — attenuate the lead vocal so you can sing along, with an adjustable amount (and an optional "only while a line is sung" mode).
-- **AutoMix** — beat-matched, tempo-locked crossfades between tracks, like a DJ set.
-- **Radio tab** — Apple Music radio shelves plus a keyless internet-radio directory, with **Shazam** song ID for whatever's playing.
-- **Artist pages, playlists, albums** — full catalog navigation with an immersive artist hero.
-- **Music videos** and **radio / stations** — all playable.
-- **Uploaded & iTunes-Match songs** from your own library play too.
-- **Guest queue** — friends scan a QR with their phone to add or reorder songs, with TV-side permission levels.
-- **Game controller support** — map tabs, transport and the menu to a gamepad, with optional **rumble to the bass**. Also installs and works on **phones / tablets** (touch).
-- **Background playback**, Picture-in-Picture, and an ambient **screensaver**.
-- **In-app updates** — checks GitHub Releases and updates itself (stable or beta channel).
-- **Runs standalone on the TV** — a pure-Kotlin Widevine pipeline decrypts each song on-device, no computer required. An optional PC proxy server is also supported, with **automatic rediscovery** (mDNS) when its address changes.
+Um fork aprimorado do **Apple Music TV** para **Android TV / Google TV / Fire TV**, focado em uma experiência visual refinada no novo padrão **Liquid Glass Blue (`#0091FF`)**, suporte **100% bilíngue (PT-BR / EN)**, capa animada 1x1 otimizada para TV, letras sincronizadas fluidas e inicialização de áudio mais rápida.
 
----
+> **Créditos:** Este projeto é um fork do repositório original **apple-music-tv**, mantendo a arquitetura base e adicionando melhorias visuais, de localização e de reprodução.
 
-## Screenshots
+### ✨ Principais Melhorias deste Fork
 
-<div align="center">
+#### 🎨 Identidade Visual & Interface
+* **Tema Azul (`#0091FF` — System Blue / Liquid Glass):** substituição global do destaque vermelho (`#FA233B`) em todas as telas, botões, indicadores, componentes e páginas web do servidor interno.
+* **Novos Ícones e Banners para TV:** ícone adaptativo (`anydpi-v26`), versões redondas e banners de alta densidade (`mdpi` a `xxxhdpi`) atualizados no padrão azul.
+* **Layout Tablet Difuso (Padrão):** nova exibição *Now Playing* com capa expandida à esquerda suavemente difusa (`BlendMode.DstIn`) no fundo dinâmico das letras, mantendo também a opção de alternar para o **Modo Clássico (Quadrado)** pelo menu ou botão dedicado.
+* **Fundo Dinâmico *Lava Lamp*:** capa borrada definida como plano de fundo padrão, com o protetor de tela desativado por padrão (timeout `0`).
 
-**Now Playing — live album-colour background + word-synced lyrics**
+#### 🌍 Suporte 100% Bilíngue (PT-BR & EN)
+* **Tradução Completa:** 554 chaves sincronizadas entre `res/values/strings.xml` (Inglês) e `res/values-pt/strings.xml` (Português do Brasil), cobrindo todas as telas, diálogos, menus, notificações, rodapé de letras, Onboarding, Login Apple, Fila de Convidados e o servidor web interno (`:8080`).
+* **Seletor de Idioma nas Configurações:** em **Configurações → Sistema → Idioma**, alterne instantaneamente entre **Automático (Sistema)**, **Português (Brasil)** e **English** (com limpeza automática de cache e recarregamento da interface).
+* **Catálogo da Apple Music Localizado:** injeção automática do parâmetro `l=pt-BR` / `l=en-US` nas chamadas à API da Apple e suporte aos títulos localizados das prateleiras (*Playlists feitas para você*, *Tocados recentemente*, *Climas e atividades*).
 
-[![Now Playing](images/now-playing.png)](images/now-playing.png)
+#### 🎬 Capa Animada & Letras Sincronizadas
+* **Capa Animada 1x1 Otimizada para TV:** renderizada via `TextureView` com máscara horizontal no Modo Tablet Difuso e `SurfaceView` no Modo Clássico, limitada a 30 fps com trilha de áudio desativada.
+* **Seletor de Qualidade da Capa Animada:** escolha entre **`540p`**, **`720p`** (padrão) e **`1080p`** nas configurações para equilibrar nitidez e desempenho.
+* **Letras na Taxa Nativa:** animação das letras sincronizadas liberada na taxa nativa da tela (60Hz / 120Hz).
+* **Lyrics Romanized (Romanização):** opção acessível nas configurações e no menu `⋯` do player, substituindo diretamente o texto original não latino (japonês, coreano, chinês, etc.) pela pronúncia romanizada.
 
-</div>
+#### 🔊 Reprodução & Desempenho
+* **Crossfade Sempre Visível:** controle de Crossfade movido para a seção principal de **Configurações → Reprodução → Transições**.
+* **Badge de Qualidade Real do Áudio:** exibe na tela *Now Playing* os metadados reais decodificados (ex.: `AAC · 256 kbps`), sem falsificar selos incompatíveis.
+* **Abertura Automática do Player:** ao selecionar uma música, álbum, playlist ou rádio, o app navega automaticamente para a tela *Now Playing*.
+* **Menos Delay ao Dar Play (Streaming Progressivo CENC):** implementação do `ProgressiveCencDataSource` para descriptografar fragmentos fMP4 sob demanda, paralelização entre licença Widevine e download, resolução *lazy* de IDs de biblioteca e reaproveitamento do pool HTTP/2.
 
-| Listen Now | Browse |
-|:---:|:---:|
-| [![Listen Now](images/listen-now.png)](images/listen-now.png) | [![Browse](images/browse.png)](images/browse.png) |
-| **Library** | **Search** |
-| [![Library](images/library.png)](images/library.png) | [![Search](images/search.png)](images/search.png) |
-| **Music Video** | **Categories** |
-| [![Music Video](images/music-video.png)](images/music-video.png) | [![Categories](images/category.png)](images/category.png) |
-
----
-
-## Installation
-
-1. **Install the APK** — pick whichever is easiest:
-
-   - **Downloader app (easiest on Fire TV).** Install [Downloader](https://www.amazon.com/dp/B07TXNBP5F) from the Amazon Appstore, open it, and type the code **[`1421892`](http://aftv.news/1421892)** to download and install the latest build.
-   - **ADB sideload.** Grab the [latest build](https://github.com/JObersi10/apple-music-tv/releases/download/dev/app-debug.apk) (or any from [Releases](https://github.com/JObersi10/apple-music-tv/releases)) and:
-     ```bash
-     adb connect <TV_IP>
-     adb install -r app-debug.apk
-     ```
-2. **Sign in to Apple Music** — on first launch the TV shows a QR code. Scan it with your phone, then either:
-   - **Sign in with your Apple ID** through the on-screen flow — your phone relays the typing to the TV, which never sees your password, or
-   - **Paste a Music-User-Token** directly.
-
-   No token extraction needed. If you'd still rather not type on the TV, the companion app **[AM MUT Extractor](https://github.com/JObersi10/am-mut-extractor)** signs you in on your phone and hands back a token to paste. [More on tokens →](docs/TECHNICAL.md#getting-your-music-user-token)
-
-Standalone mode needs no server. The optional PC proxy path is described in the [technical guide](docs/TECHNICAL.md#optional-pc-proxy-server).
+### 📱 Instalação e Uso
+1. Clone este fork ou baixe o código-fonte:
+   ```bash
+   git clone https://github.com/SEU_USUARIO/apple-music-tv.git
+   ```
+2. Abra a pasta `android` no **Android Studio**.
+3. Conecte sua Android TV / Google TV / Fire TV via ADB:
+   ```bash
+   adb connect IP_DA_TV:5555
+   ```
+4. Rode **Build → Clean Project**, depois **Build → Assemble Project** e clique em **Run (▶)**.
+5. Na primeira abertura, escaneie o QR Code exibido na TV (ou acesse `http://IP_DA_TV:8080` no navegador) para configurar seu `Music-User-Token`.
 
 ---
 
-## Development
+<a id="english"></a>
 
-Built with Jetpack Compose for TV, Media3 (ExoPlayer), Hilt, Retrofit/Moshi and Coil. The optional proxy server is a Bun + Hono app wrapping Apple Music's web APIs.
+## 🇺🇸 English
 
-Architecture, the on-device Widevine/CENC pipeline, the auth flow, CI, and build notes live in **[docs/TECHNICAL.md](docs/TECHNICAL.md)**. Deeper dives: [Apple Music API notes](docs/apple-music-api.md) · [MUT flow](docs/mut-flow.md) · [Projector mode](docs/PROJECTOR_MODE_NOTES.md).
+An enhanced fork of **Apple Music TV** for **Android TV / Google TV / Fire TV**, featuring the new **Liquid Glass Blue (`#0091FF`)** visual identity, **100% bilingual support (EN / PT-BR)**, TV-optimized 1x1 animated artwork, native refresh-rate synced lyrics, and faster playback startup.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) to build it, [PRIVACY.md](PRIVACY.md) for exactly which services the app calls and why, [SECURITY.md](SECURITY.md) for token handling, and [ROADMAP.md](ROADMAP.md) for what's planned.
+> **Credits:** This project is a fork of the original **apple-music-tv** repository, preserving the core architecture while adding visual, localization, and playback improvements.
 
----
+### ✨ Key Enhancements in this Fork
 
-## Credits
+#### 🎨 Visual Identity & UI
+* **Blue Theme (`#0091FF` — System Blue / Liquid Glass):** global replacement of the red accent (`#FA233B`) across all screens, buttons, indicators, components, and the embedded web server UI.
+* **Updated TV Icons & Banners:** new adaptive launcher icon (`anydpi-v26`), round icons, and high-density TV banners (`mdpi` through `xxxhdpi`).
+* **Diffused Tablet Layout (Default):** refreshed *Now Playing* screen with full-bleed left artwork smoothly diffused (`BlendMode.DstIn`) into the dynamic lyrics backdrop, plus instant toggling to **Classic Square Mode**.
+* **Dynamic *Lava Lamp* Backdrop:** blurred artwork backdrop enabled by default, with the idle screensaver disabled by default (timeout `0`).
 
-The Apple Music decryption workflow was adapted from [gamdl](https://github.com/glomatico/gamdl) (MIT) and relies on [pywidevine](https://github.com/devine-dl/pywidevine) (GPL-3.0).
+#### 🌍 100% Bilingual Support (EN & PT-BR)
+* **Complete Localization:** 554 matching keys across `res/values/strings.xml` (English) and `res/values-pt/strings.xml` (Brazilian Portuguese), covering every screen, dialog, menu, notification, lyrics footer, Onboarding, Apple Sign-In, Guest Queue, and embedded phone web page (`:8080`).
+* **In-App Language Selector:** go to **Settings → System → Language** to switch instantly between **Automatic (System)**, **Português (Brasil)**, and **English** (automatically clears home cache and recreates the activity).
+* **Localized Apple Music Catalog:** automatic injection of `l=pt-BR` / `l=en-US` into Apple API requests with localized shelf title matching (*Playlists Made for You*, *Recently Played*, *Moods & Activities*).
 
-**Lyrics** are provided by [Spicy Lyrics](https://spicylyrics.org) via its API. The **Spotify-search → Spicy lyrics** lookup and the **"Lyrics Renderer v2"** Canvas renderer (spring physics, gradient wipe, romanization, and the "lavalamp" dynamic background) are adapted from [spicy-player](https://github.com/TheX24/spicy-player) (AGPL-3.0) — whose own lyrics renderer derives from [Spicy Lyrics](https://github.com/Spikerko/spicy-lyrics). Those ported files remain under the AGPL-3.0; GPL-3.0 §13 permits combining them with this project.
+#### 🎬 Animated Artwork & Synced Lyrics
+* **TV-Optimized 1x1 Motion Artwork:** rendered via `TextureView` with a horizontal fade mask in Diffused Tablet mode and `SurfaceView` in Classic mode, capped at 30 fps with the audio track disabled.
+* **Motion Artwork Quality Selector:** choose between **`540p`**, **`720p`** (default), and **`1080p`** in Settings to balance sharpness and performance.
+* **Native Refresh-Rate Lyrics:** synced lyrics animations run at the display's native refresh rate (60Hz / 120Hz).
+* **Romanized Lyrics:** accessible directly in Settings and the Now Playing `⋯` menu, replacing non-Latin original lyrics (Japanese, Korean, Chinese, etc.) with their romanized pronunciation.
 
-Full attribution for every third-party component is in **[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)**.
+#### 🔊 Playback & Performance
+* **Crossfade Always Visible:** moved out of Advanced settings into **Settings → Playback → Transitions**.
+* **Real Audio Quality Badge:** displays the actual decoded audio stream details on *Now Playing* (e.g., `AAC · 256 kbps`) without faking unsupported badges.
+* **Auto-Open Now Playing:** starting a song, album, playlist, or radio station automatically navigates to the player screen.
+* **Lower Playback Start Delay (Progressive CENC Streaming):** added `ProgressiveCencDataSource` for fragment-by-fragment fMP4 decryption, parallel Widevine license & download requests, lazy library catalog ID resolution, and shared HTTP/2 connection pooling.
 
-## License
-
-Licensed under **[GPL-3.0](LICENSE)**. Third-party components retain their own licenses (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
-
-## Disclaimer
-
-For personal and educational use. Apple Music, its content, and its trademarks belong to Apple. This project is not affiliated with, or endorsed by, Apple.
+### 📱 Build & Setup
+1. Clone this fork:
+   ```bash
+   git clone https://github.com/YOUR_USERNAME/apple-music-tv.git
+   ```
+2. Open the `android` directory in **Android Studio**.
+3. Connect your Android TV / Google TV / Fire TV over ADB:
+   ```bash
+   adb connect TV_IP:5555
+   ```
+4. Run **Build → Clean Project**, then **Build → Assemble Project**, and click **Run (▶)**.
+5. On first launch, scan the QR Code on the TV (or open `http://TV_IP:8080` in a browser) to configure your `Music-User-Token`.
