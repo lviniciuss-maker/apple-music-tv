@@ -177,8 +177,26 @@ class DirectMusicDataSource @Inject constructor(private val api: DirectAppleApi)
         return MultiRoomDto(id = id, title = cur.attributes?.name ?: "", artworkUrl = hero, sections = sections)
     }
 
+    private suspend fun fetchEdGrouping(id: String): EdDataResponse {
+        return try {
+            val res = api.edGrouping(storefront, id)
+            if (res.data.isNotEmpty() || storefront.equals("us", ignoreCase = true)) {
+                res
+            } else {
+                api.edGrouping("us", id)
+            }
+        } catch (e: retrofit2.HttpException) {
+            if (e.code() == 404 && !storefront.equals("us", ignoreCase = true)) {
+                android.util.Log.w("AMGroup", "grouping $id 404 on $storefront — falling back to us")
+                api.edGrouping("us", id)
+            } else {
+                throw e
+            }
+        }
+    }
+
     private suspend fun groupingSections(groupingId: String): List<HomeSection> = runCatching {
-        val tab = api.edGrouping(storefront, groupingId).data.firstOrNull()
+        val tab = fetchEdGrouping(groupingId).data.firstOrNull()
             ?.relationships?.tabs?.data?.firstOrNull()
         (tab?.relationships?.children?.data ?: emptyList()).mapNotNull { k ->
             val kind = k.attributes?.editorialElementKind
@@ -228,7 +246,7 @@ class DirectMusicDataSource @Inject constructor(private val api: DirectAppleApi)
     }.getOrNull()
 
     suspend fun getGrouping(id: String): MultiRoomDto {
-        val g = api.edGrouping(storefront, id).data.firstOrNull() ?: return MultiRoomDto(id = id)
+        val g = fetchEdGrouping(id).data.firstOrNull() ?: return MultiRoomDto(id = id)
         val tab = g.relationships?.tabs?.data?.firstOrNull()
         val live = if (id == RADIO_GROUPING_ID) radioLiveSection() else null
         val sections = (tab?.relationships?.children?.data ?: emptyList()).mapNotNull { k ->

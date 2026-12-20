@@ -29,7 +29,7 @@ data class UpdateInfo(
  * fetches the APK and `install()` hands it to the system package installer.
  */
 object UpdateChecker {
-    private const val REPO = "JObersi10/apple-music-tv"
+    private const val REPO = "lviniciuss-maker/apple-music-tv"
     private const val LATEST = "https://api.github.com/repos/$REPO/releases/latest"
     private const val ALL = "https://api.github.com/repos/$REPO/releases?per_page=15"
 
@@ -101,7 +101,7 @@ object UpdateChecker {
             val dir = File(context.cacheDir, "updates").apply { mkdirs() }
             val out = File(dir, "update.apk")
             val conn = open(info.apkUrl)
-            val total = if (info.sizeBytes > 0) info.sizeBytes else conn.contentLengthLong
+            val total = if (info.sizeBytes > 0) info.sizeBytes else conn.getHeaderField("Content-Length")?.toLongOrNull() ?: conn.contentLength.toLong()
             conn.inputStream.use { input ->
                 out.outputStream().use { output ->
                     val buf = ByteArray(64 * 1024)
