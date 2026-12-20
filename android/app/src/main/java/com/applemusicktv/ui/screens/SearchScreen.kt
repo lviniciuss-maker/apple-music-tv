@@ -78,7 +78,7 @@ fun SearchScreen(playerVm: PlayerViewModel, onAlbumClick: (String) -> Unit = {},
     // Match Listen Now: no boxed-in 48dp margin. Header is inset 48, the content lists
     // carry their own horizontal contentPadding so rows bleed to the screen edge.
     Column(modifier = modifier.fillMaxSize().padding(top = 28.dp)) {
-        Text("Search", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+        Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.tab_search), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
             modifier = Modifier.padding(start = 24.dp))
         Spacer(Modifier.height(10.dp))
 
@@ -92,7 +92,7 @@ fun SearchScreen(playerVm: PlayerViewModel, onAlbumClick: (String) -> Unit = {},
                 BasicTextField(
                     value = state.query, onValueChange = vm::onQueryChange,
                     textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
-                    cursorBrush = SolidColor(Color(0xFFFA233B)), singleLine = true,
+                    cursorBrush = SolidColor(Color(0xFF0091FF)), singleLine = true,
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                         imeAction = androidx.compose.ui.text.input.ImeAction.Search,
                     ),
@@ -109,7 +109,7 @@ fun SearchScreen(playerVm: PlayerViewModel, onAlbumClick: (String) -> Unit = {},
                             else if (hasFocused && editing) editing = false
                         },
                     decorationBox = { inner ->
-                        if (state.query.isEmpty()) Text("Artists, albums, songs…", color = Color(0xFF555555), fontSize = 15.sp)
+                        if (state.query.isEmpty()) Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.search_placeholder), color = Color(0xFF555555), fontSize = 15.sp)
                         inner()
                     }
                 )
@@ -140,7 +140,7 @@ fun SearchScreen(playerVm: PlayerViewModel, onAlbumClick: (String) -> Unit = {},
                 ) {
                     Box(Modifier.fillMaxSize().padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
                         Text(
-                            state.query.ifEmpty { "Search — press to type…" },
+                            state.query.ifEmpty { androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.search_press_to_type) },
                             color = if (state.query.isEmpty()) Color(0xFF777777) else Color.White,
                             fontSize = 15.sp,
                         )
@@ -177,17 +177,15 @@ fun SearchScreen(playerVm: PlayerViewModel, onAlbumClick: (String) -> Unit = {},
                 artworkUrl = ms.artworkUrl,
                 isVideoArt = ms.type.contains("music-video"),
                 onDismiss = { menuSong = null },
-                actions = buildList {
-                    add(com.applemusicktv.ui.components.AmMenuAction("Play Next", com.applemusicktv.ui.components.Glyph.PLAY_NEXT) { playerVm.playNext(ms); menuSong = null })
-                    add(com.applemusicktv.ui.components.AmMenuAction("Add to Queue", com.applemusicktv.ui.components.Glyph.QUEUE_ADD) { playerVm.addToQueue(ms); menuSong = null })
-                    add(com.applemusicktv.ui.components.AmMenuAction("Create Station", com.applemusicktv.ui.components.Glyph.RADIO) { playerVm.createSongStation(ms); menuSong = null })
-                    if (!ms.type.contains("music-video")) {
-                        add(com.applemusicktv.ui.components.AmMenuAction("Love", com.applemusicktv.ui.components.Glyph.STAR) { playerVm.rateSong(ms, 1); menuSong = null })
-                        add(com.applemusicktv.ui.components.AmMenuAction("Dislike", com.applemusicktv.ui.components.Glyph.CLOSE) { playerVm.rateSong(ms, -1); menuSong = null })
-                    }
-                    ms.artistId?.let { aid -> add(com.applemusicktv.ui.components.AmMenuAction("Go to Artist", com.applemusicktv.ui.components.Glyph.ARTIST) { onArtistClick(aid); menuSong = null }) }
-                    ms.albumId?.let { alid -> add(com.applemusicktv.ui.components.AmMenuAction("Go to Album", com.applemusicktv.ui.components.Glyph.ALBUM) { onAlbumClick(alid); menuSong = null }) }
-                },
+                actions = listOfNotNull(
+                    com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_play_next), com.applemusicktv.ui.components.Glyph.PLAY_NEXT) { playerVm.playNext(ms); menuSong = null },
+                    com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_add_to_queue), com.applemusicktv.ui.components.Glyph.QUEUE_ADD) { playerVm.addToQueue(ms); menuSong = null },
+                    com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_create_station), com.applemusicktv.ui.components.Glyph.RADIO) { playerVm.createSongStation(ms); menuSong = null },
+                    if (!ms.type.contains("music-video")) com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_love), com.applemusicktv.ui.components.Glyph.STAR) { playerVm.rateSong(ms, 1); menuSong = null } else null,
+                    if (!ms.type.contains("music-video")) com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_dislike), com.applemusicktv.ui.components.Glyph.CLOSE) { playerVm.rateSong(ms, -1); menuSong = null } else null,
+                    ms.artistId?.let { aid -> com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_go_to_artist), com.applemusicktv.ui.components.Glyph.ARTIST) { onArtistClick(aid); menuSong = null } },
+                    ms.albumId?.let { alid -> com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_go_to_album), com.applemusicktv.ui.components.Glyph.ALBUM) { onAlbumClick(alid); menuSong = null } },
+                ),
             )
         }
 
@@ -195,7 +193,7 @@ fun SearchScreen(playerVm: PlayerViewModel, onAlbumClick: (String) -> Unit = {},
 
         when {
             state.isLoading -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                CircularProgressIndicator(color = Color(0xFFFA233B))
+                CircularProgressIndicator(color = Color(0xFF0091FF))
             }
             state.results != null && (state.results!!.songs.isNotEmpty() || state.results!!.albums.isNotEmpty() || state.results!!.artists.isNotEmpty() || state.results!!.playlists.isNotEmpty() || state.results!!.curators.isNotEmpty()) -> {
                 val results = state.results!!
@@ -207,7 +205,7 @@ fun SearchScreen(playerVm: PlayerViewModel, onAlbumClick: (String) -> Unit = {},
                     // its search page. Editorial playlists first (what the user missed), then artist,
                     // album and the #1 song, so the best match is one focus move away.
                     item {
-                        Text("Top Results", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(bottom = 10.dp))
+                        Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.search_top_results), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(bottom = 10.dp))
                         // contentPadding (not Modifier.padding) so a focused, scaled card can scroll
                         // fully into view and its halo isn't sliced at the row edges.
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(horizontal = 6.dp, vertical = 12.dp)) {
@@ -238,7 +236,7 @@ fun SearchScreen(playerVm: PlayerViewModel, onAlbumClick: (String) -> Unit = {},
                                         }
                                         Spacer(Modifier.height(6.dp))
                                         Text(artist.name, fontSize = 12.sp, color = Color.White, maxLines = 1)
-                                        Text("Artist", fontSize = 10.sp, color = Color(0xFF999999))
+                                        Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.type_artist), fontSize = 10.sp, color = Color(0xFF999999))
                                     }
                                 }
                             }
@@ -252,7 +250,7 @@ fun SearchScreen(playerVm: PlayerViewModel, onAlbumClick: (String) -> Unit = {},
                     }
                     if (results.curators.isNotEmpty()) {
                         item {
-                            Text("Categories", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(bottom = 10.dp))
+                            Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.search_categories), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(bottom = 10.dp))
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp)) {
                                 items(results.curators, key = { it.id }) { cur ->
                                     CuratorCard(cur, onClick = { onCuratorClick(cur.id, cur.kind) })
@@ -262,7 +260,7 @@ fun SearchScreen(playerVm: PlayerViewModel, onAlbumClick: (String) -> Unit = {},
                     }
                     if (results.playlists.isNotEmpty()) {
                         item {
-                            Text("Playlists", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(bottom = 10.dp))
+                            Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.lib_playlists), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(bottom = 10.dp))
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp)) {
                                 items(results.playlists, key = { it.id }) { pl ->
                                     AlbumCard(album = pl, size = 130, onClick = { onPlaylistClick(pl.id, pl.title, pl.artworkUrl(500) ?: "") })
@@ -272,7 +270,7 @@ fun SearchScreen(playerVm: PlayerViewModel, onAlbumClick: (String) -> Unit = {},
                     }
                     if (results.artists.isNotEmpty()) {
                         item {
-                            Text("Artists", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(bottom = 10.dp))
+                            Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.lib_artists), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(bottom = 10.dp))
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp)) {
                                 items(results.artists, key = { it.id }) { artist ->
                                     Column(
@@ -307,7 +305,7 @@ fun SearchScreen(playerVm: PlayerViewModel, onAlbumClick: (String) -> Unit = {},
                     // Two columns of compact rows — a TV is wide, one column wasted it.
                     if (results.songs.isNotEmpty()) {
                         item {
-                            Text("Songs", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(bottom = 8.dp))
+                            Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.lib_songs), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(bottom = 8.dp))
                         }
                         val rows = results.songs.chunked(2)
                         itemsIndexed(rows, key = { _, r -> r.first().id }) { rowIdx, row ->
@@ -355,7 +353,7 @@ fun SearchScreen(playerVm: PlayerViewModel, onAlbumClick: (String) -> Unit = {},
                     }
                     if (results.albums.isNotEmpty()) {
                         item {
-                            Text("Albums", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(bottom = 10.dp))
+                            Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.lib_albums), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(bottom = 10.dp))
                             LazyVerticalGrid(
                                 columns = GridCells.Fixed(7),
                                 horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -387,7 +385,7 @@ fun SearchScreen(playerVm: PlayerViewModel, onAlbumClick: (String) -> Unit = {},
                         if (recents.isNotEmpty()) {
                             item {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Recent", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                                    Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.search_recent), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                                     Spacer(Modifier.width(12.dp))
                                     com.applemusicktv.ui.components.AmClickBox(
                                         onClick = { vm.clearRecents() },
@@ -396,7 +394,7 @@ fun SearchScreen(playerVm: PlayerViewModel, onAlbumClick: (String) -> Unit = {},
                                         focusedColor = Color(0xFF3A3A3A),
                                         focusedScale = 1.05f,
                                     ) {
-                                        Text("Clear", fontSize = 12.sp, color = Color(0xFFBBBBBB),
+                                        Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_clear), fontSize = 12.sp, color = Color(0xFFBBBBBB),
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp))
                                     }
                                 }
@@ -434,17 +432,17 @@ fun SearchScreen(playerVm: PlayerViewModel, onAlbumClick: (String) -> Unit = {},
                         // "More to Explore" — the editorial link list from apple.com's Browse footer.
                         // Each opens an editorial room via the "room" curator kind.
                         item {
-                            Text("More to Explore", fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+                            Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.search_more_to_explore), fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
                                 color = Color.White, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
                             // Triple(label, id, kind): rooms open editorial rooms, grouping opens a
                             // catalog grouping (Music Videos), apple-curator opens a curator page.
                             val links = listOf(
-                                Triple("Music Videos", "34", "grouping"),
-                                Triple("Behind the Songs", "1554941247", "apple-curator"),
-                                Triple("Charts", "6503108310", "room"),
-                                Triple("Browse by Genre", "6456176470", "room"),
-                                Triple("Moods & Activities", "6456176472", "room"),
-                                Triple("Decades", "6456176471", "room"),
+                                Triple(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.explore_music_videos), "34", "grouping"),
+                                Triple(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.explore_behind_songs), "1554941247", "apple-curator"),
+                                Triple(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.explore_charts), "6503108310", "room"),
+                                Triple(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.explore_browse_genre), "6456176470", "room"),
+                                Triple(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.cat_moods), "6456176472", "room"),
+                                Triple(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.cat_decades), "6456176471", "room"),
                             )
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 links.forEach { (label, id, kind) ->
@@ -456,7 +454,7 @@ fun SearchScreen(playerVm: PlayerViewModel, onAlbumClick: (String) -> Unit = {},
                     }
                 } else {
                     Box(Modifier.fillMaxSize(), Alignment.Center) {
-                        Text("Start typing to search Apple Music", color = Color(0xFF555555), fontSize = 16.sp)
+                        Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.search_start_typing), color = Color(0xFF555555), fontSize = 16.sp)
                     }
                 }
             }
@@ -477,7 +475,7 @@ private fun ExploreLink(label: String, onClick: () -> Unit) {
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFFA233B))
+            Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF0091FF))
             Spacer(Modifier.weight(1f))
             com.applemusicktv.ui.components.Icon(
                 com.applemusicktv.ui.components.Glyph.NEXT, size = 16.dp, color = Color(0xFF8A8A8E))
@@ -525,7 +523,7 @@ private fun CuratorCard(cur: Curator, size: Int = 130, onClick: () -> Unit) {
         }
         Spacer(Modifier.height(6.dp))
         Text(cur.name, fontSize = 12.sp, color = Color.White, maxLines = 2)
-        Text("Category", fontSize = 10.sp, color = Color(0xFF999999))
+        Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.type_category), fontSize = 10.sp, color = Color(0xFF999999))
     }
 }
 

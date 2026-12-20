@@ -53,7 +53,7 @@ fun AlbumDetailScreen(
 
     if (state.isLoading && state.tracks.isEmpty()) {
         Box(modifier.fillMaxSize(), Alignment.Center) {
-            CircularProgressIndicator(color = Color(0xFFFA233B))
+            CircularProgressIndicator(color = Color(0xFF0091FF))
         }
         return
     }
@@ -175,14 +175,14 @@ fun AlbumDetailScreen(
                 AmClickBox(
                     onClick = { onArtistClick(albumArtistId) },
                     shape = RoundedCornerShape(4.dp),
-                    containerColor = Color.Transparent, focusedColor = Color(0x1AFA233B),
+                    containerColor = Color.Transparent, focusedColor = Color(0x1A0091FF),
                     modifier = Modifier.padding(top = 4.dp),
                 ) {
-                    Text(album.artistName, fontSize = 15.sp, color = Color(0xFFFA233B),
+                    Text(album.artistName, fontSize = 15.sp, color = Color(0xFF0091FF),
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                 }
             } else {
-                Text(album.artistName, fontSize = 15.sp, color = Color(0xFFFA233B),
+                Text(album.artistName, fontSize = 15.sp, color = Color(0xFF0091FF),
                     modifier = Modifier.padding(top = 4.dp))
             }
             album.releaseDate?.let {
@@ -201,11 +201,11 @@ fun AlbumDetailScreen(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    PillButton(Glyph.PLAY, "Play", Color(0xFFFA233B), Color(0xFFFF3B54),
+                    PillButton(Glyph.PLAY, androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_play), Color(0xFF0091FF), Color(0xFF33A7FF),
                         modifier = Modifier.focusRequester(playFocus)) {
                         playerVm.playAlbum(state.tracks)
                     }
-                    PillButton(Glyph.SHUFFLE, "Shuffle", Color(0xFF2A2A2C), Color(0xFF3A3A3C)) {
+                    PillButton(Glyph.SHUFFLE, androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_shuffle), Color(0xFF2A2A2C), Color(0xFF3A3A3C)) {
                         playerVm.playAlbum(state.tracks.shuffled(), shuffle = true)
                     }
                 }
@@ -224,7 +224,7 @@ fun AlbumDetailScreen(
             // Music Videos shelf — the album's own MVs (or the artist's related ones), at the bottom.
             if (state.musicVideos.isNotEmpty()) {
                 item {
-                    Text("Music Videos", color = androidx.compose.ui.graphics.Color.White,
+                    Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.explore_music_videos), color = androidx.compose.ui.graphics.Color.White,
                         fontSize = 18.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp))
                 }
@@ -281,17 +281,17 @@ fun AlbumDetailScreen(
             subtitle = s.artistName,
             artworkUrl = s.artworkUrl,
             onDismiss = dismissMenu,
-            actions = buildList {
-                add(com.applemusicktv.ui.components.AmMenuAction("Play Next", com.applemusicktv.ui.components.Glyph.PLAY_NEXT) { playerVm.playNext(s); dismissMenu() })
-                add(com.applemusicktv.ui.components.AmMenuAction("Add to Queue", com.applemusicktv.ui.components.Glyph.QUEUE_ADD) { playerVm.addToQueue(s); dismissMenu() })
-                add(com.applemusicktv.ui.components.AmMenuAction("Add to…", com.applemusicktv.ui.components.Glyph.ADD_TO) { addToSong = s; dismissMenu() })
-                add(com.applemusicktv.ui.components.AmMenuAction("Create Station", com.applemusicktv.ui.components.Glyph.RADIO) { playerVm.createSongStation(s); dismissMenu() })
-                add(com.applemusicktv.ui.components.AmMenuAction("Love", com.applemusicktv.ui.components.Glyph.STAR) { playerVm.rateSong(s, 1); dismissMenu() })
-                add(com.applemusicktv.ui.components.AmMenuAction("Dislike", com.applemusicktv.ui.components.Glyph.CLOSE) { playerVm.rateSong(s, -1); dismissMenu() })
-                add(com.applemusicktv.ui.components.AmMenuAction("Get Info", com.applemusicktv.ui.components.Glyph.INFO) { infoSong = s; dismissMenu() })
-                if (goArtist != null) add(com.applemusicktv.ui.components.AmMenuAction("Go to Artist", com.applemusicktv.ui.components.Glyph.ARTIST) { onArtistClick(goArtist); dismissMenu() })
-                if (goAlbum  != null) add(com.applemusicktv.ui.components.AmMenuAction("Go to Album", com.applemusicktv.ui.components.Glyph.ALBUM) { onAlbumClick(goAlbum); dismissMenu() })
-            },
+            actions = listOfNotNull(
+                com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_play_next), com.applemusicktv.ui.components.Glyph.PLAY_NEXT) { playerVm.playNext(s); dismissMenu() },
+                com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_add_to_queue), com.applemusicktv.ui.components.Glyph.QUEUE_ADD) { playerVm.addToQueue(s); dismissMenu() },
+                com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_add_to_ellipsis), com.applemusicktv.ui.components.Glyph.ADD_TO) { addToSong = s; dismissMenu() },
+                com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_create_station), com.applemusicktv.ui.components.Glyph.RADIO) { playerVm.createSongStation(s); dismissMenu() },
+                com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_love), com.applemusicktv.ui.components.Glyph.STAR) { playerVm.rateSong(s, 1); dismissMenu() },
+                com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_dislike), com.applemusicktv.ui.components.Glyph.CLOSE) { playerVm.rateSong(s, -1); dismissMenu() },
+                com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_get_info), com.applemusicktv.ui.components.Glyph.INFO) { infoSong = s; dismissMenu() },
+                if (goArtist != null) com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_go_to_artist), com.applemusicktv.ui.components.Glyph.ARTIST) { onArtistClick(goArtist); dismissMenu() } else null,
+                if (goAlbum  != null) com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_go_to_album), com.applemusicktv.ui.components.Glyph.ALBUM) { onAlbumClick(goAlbum); dismissMenu() } else null,
+            ),
         )
     }
 

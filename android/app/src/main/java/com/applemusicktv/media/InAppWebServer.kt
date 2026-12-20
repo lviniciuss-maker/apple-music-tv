@@ -268,7 +268,10 @@ class InAppWebServer @Inject constructor(
                 // keep only the /guest* surface reachable.
                 !isEnabled && !route.startsWith("/guest") ->
                     send(out, if (method == "GET") 200 else 403, "text/html",
-                        "<!DOCTYPE html><meta charset=UTF-8><body style='font-family:-apple-system,sans-serif;background:#0a0a0a;color:#888;padding:40px;text-align:center'><h2>Phone web server is off</h2><p>Turn it on from the TV (Settings &rarr; System) to manage your token here.<br>The Guest Queue is still reachable.</p></body>")
+                        if (com.applemusicktv.util.AppLocale.isPortuguese())
+                            "<!DOCTYPE html><meta charset=UTF-8><body style='font-family:-apple-system,sans-serif;background:#0a0a0a;color:#888;padding:40px;text-align:center'><h2>Servidor web do celular desativado</h2><p>Ative na TV (Configurações &rarr; Sistema) para gerenciar seu token aqui.<br>A Fila de Convidados continua acessível.</p></body>"
+                        else
+                            "<!DOCTYPE html><meta charset=UTF-8><body style='font-family:-apple-system,sans-serif;background:#0a0a0a;color:#888;padding:40px;text-align:center'><h2>Phone web server is off</h2><p>Turn it on from the TV (Settings &rarr; System) to manage your token here.<br>The Guest Queue is still reachable.</p></body>")
                 method == "GET"  && path == "/"            -> send(out, 200, "text/html", html())
                 method == "GET"  && path == "/status"      -> send(out, 200, "application/json", status())
                 method == "GET"  && path == "/logs"        -> send(out, 200, "application/json", logsJson())
@@ -292,7 +295,7 @@ class InAppWebServer @Inject constructor(
                 method == "POST" && path == "/set-background-play" -> { applyBackgroundPlay(parseField(body, "bg")); redirect(out, "/") }
                 method == "POST" && path == "/set-guest-level"     -> { applyGuestLevel(parseField(body, "level")); redirect(out, "/") }
                 // Guest Queue (S6) — all routes 403 unless level != Off AND the ?t= token is current.
-                method == "GET"  && route == "/guest"          -> if (guestAuthorized(query)) send(out, 200, "text/html", guestHtml(query["t"] ?: ""), "Cache-Control: no-store\r\n") else send(out, 403, "text/plain", "Guest queue is off, or this link expired. Ask the TV to show a fresh QR code.")
+                method == "GET"  && route == "/guest"          -> if (guestAuthorized(query)) send(out, 200, "text/html", guestHtml(query["t"] ?: ""), "Cache-Control: no-store\r\n") else send(out, 403, "text/plain", if (com.applemusicktv.util.AppLocale.isPortuguese()) "A Fila de Convidados está desativada ou este link expirou. Peça para a TV mostrar um novo QR code." else "Guest queue is off, or this link expired. Ask the TV to show a fresh QR code.")
                 method == "GET"  && route == "/guest-api"      -> if (guestAuthorized(query)) send(out, 200, "application/json", guestApiJson(), "Cache-Control: no-store\r\n") else send(out, 403, "application/json", "{\"error\":\"forbidden\"}")
                 method == "GET"  && route == "/guest-search"   -> if (guestAuthorized(query)) send(out, 200, "application/json", guestSearchJson(query["q"] ?: ""), "Cache-Control: no-store\r\n") else send(out, 403, "application/json", "{\"error\":\"forbidden\"}")
                 method == "POST" && route == "/guest-add"      -> handleGuestAdd(out, query, body)
@@ -551,11 +554,35 @@ class InAppWebServer @Inject constructor(
      *  play/pause. Polls /guest-api every 2s so TV-side changes show without a refresh. A 403
      *  (token rotated on the TV / level set to Off) surfaces an "expired" banner and stops the
      *  poll instead of silently blanking the queue — that silent-blank was the "stuck" freeze. */
-    private fun guestHtml(token: String): String = """<!DOCTYPE html><html lang=en><head><meta charset=UTF-8>
+    private fun guestHtml(token: String): String {
+        val pt = com.applemusicktv.util.AppLocale.isPortuguese()
+        val langAttr = if (pt) "pt-BR" else "en"
+        val tTitle = if (pt) "Fila de Convidados" else "Guest Queue"
+        val tTitleLeft = if (pt) "Fila de " else "Guest "
+        val tTitleRight = if (pt) "Convidados" else "Queue"
+        val tConnecting = if (pt) "Conectando…" else "Connecting…"
+        val tSearchPh = if (pt) "Buscar músicas para adicionar…" else "Search songs to add…"
+        val tGuestQ = if (pt) "Fila de Convidados" else "Guest Queue"
+        val tUpNext = if (pt) "A seguir" else "Up Next"
+        val tExpired = if (pt) "Este link expirou — a TV renovou o código ou desativou a fila de convidados. Escaneie o novo QR na TV." else "This link expired — the TV rotated the code or turned guest queue off. Scan the new QR on the TV."
+        val tCantReach = if (pt) "Não foi possível alcançar a TV — mesmo Wi-Fi? Tentando novamente…" else "Can’t reach the TV — same Wi-Fi? Retrying…"
+        val tNowPlaying = if (pt) "Reproduzindo" else "Now Playing"
+        val tPaused = if (pt) "Pausado" else "Paused"
+        val tNothing = if (pt) "Nada tocando agora" else "Nothing playing right now"
+        val tTapPlay = if (pt) "Toque para tocar agora" else "Tap to play now"
+        val tEmptyQ = if (pt) "A fila está vazia — busque acima para adicionar uma música." else "Queue is empty — search above to add a song."
+        val tTapJump = if (pt) "Toque para pular para esta música" else "Tap to jump to this song"
+        val tEmptyMq = if (pt) "Nada na fila da TV." else "Nothing queued on the TV."
+        val tSearching = if (pt) "Buscando…" else "Searching…"
+        val tSearchFail = if (pt) "Falha na busca — tente novamente." else "Search failed — try again."
+        val tNextBtn = if (pt) "A seguir" else "Next"
+        val tAddBtn = if (pt) "+ Fila" else "+ Queue"
+        val tNoRes = if (pt) "Nenhum resultado." else "No results."
+        return """<!DOCTYPE html><html lang=$langAttr><head><meta charset=UTF-8>
 <meta name=viewport content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Guest Queue</title>
+<title>$tTitle</title>
 <style>
-:root{--bg:#000;--card:#161618;--card2:#1f1f22;--line:#262628;--red:#fa233b;--txt:#f2f2f5;--dim:#8e8e93}
+:root{--bg:#000;--card:#161618;--card2:#1f1f22;--line:#262628;--red:#0091ff;--txt:#f2f2f5;--dim:#8e8e93}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 html{-webkit-text-size-adjust:100%}
 body{background:var(--bg);color:var(--txt);font-family:-apple-system,system-ui,sans-serif;margin:0 auto;max-width:640px;padding:0 max(16px,env(safe-area-inset-left)) calc(48px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-right));overscroll-behavior-y:contain}
@@ -591,15 +618,15 @@ button:disabled{opacity:.35}
 .spin{animation:p 1s infinite}@keyframes p{50%{opacity:.4}}
 </style></head><body>
 <header>
-<div class=title>Guest <span>Queue</span></div>
+<div class=title>$tTitleLeft<span>$tTitleRight</span></div>
 <div id=banner></div>
 </header>
-<div class=now id=now><div class=grow><div class=na id=nowTxt>Connecting…</div></div></div>
-<div class=search><input type=text id=q placeholder="Search songs to add…" autocomplete=off></div>
+<div class=now id=now><div class=grow><div class=na id=nowTxt>$tConnecting</div></div></div>
+<div class=search><input type=text id=q placeholder="$tSearchPh" autocomplete=off></div>
 <div id=results></div>
-<h2>Guest Queue</h2>
+<h2>$tGuestQ</h2>
 <div id=queue></div>
-<h2>Up Next</h2>
+<h2>$tUpNext</h2>
 <div id=mainq></div>
 <script>
 const T = ${org.json.JSONObject.quote(token)};
@@ -623,13 +650,13 @@ async function call(path, opts){
 }
 function expire(){
   if (dead) return; dead = true;
-  banner('warn','This link expired — the TV rotated the code or turned guest queue off. Scan the new QR on the TV.');
+  banner('warn',${org.json.JSONObject.quote(tExpired)});
 }
 async function refresh(){
   if (dead) return;
   const {ok, status, data} = await call('/guest-api');
   if (!ok){
-    if (status === 0) banner('off','Can’t reach the TV — same Wi-Fi? Retrying…');
+    if (status === 0) banner('off',${org.json.JSONObject.quote(tCantReach)});
     return;   // keep the last-known queue on screen; don't blank it
   }
   banner('', ''); LV = data;
@@ -637,10 +664,10 @@ async function refresh(){
   const now = data.now;
   $('now').innerHTML = (now && now.title)
     ? (now.artworkUrl ? '<img src="'+esc(now.artworkUrl)+'">' : '<img>')
-      + '<div class=grow><div class=cap>'+(now.playing?'Now Playing':'Paused')+'</div>'
+      + '<div class=grow><div class=cap>'+(now.playing?${org.json.JSONObject.quote(tNowPlaying)}:${org.json.JSONObject.quote(tPaused)})+'</div>'
       + '<div class=nt>'+esc(now.title)+'</div><div class=na>'+esc(now.artist)+'</div></div>'
       + (data.canTransport ? '<button id=tp>'+(now.playing?'⏸':'▶')+'</button>' : '')
-    : '<div class=grow><div class=na>Nothing playing right now</div></div>';
+    : '<div class=grow><div class=na>$tNothing</div></div>';
   const tp = $('tp'); if (tp) tp.onclick = async () => { tp.disabled=true; await call('/guest-transport',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'playpause'})}); refresh(); };
   // Queue — rebuild only when it changed (keeps taps from fighting the 2s poll)
   const q = data.queue || [];
@@ -650,11 +677,11 @@ async function refresh(){
     const box = $('queue'); box.innerHTML = '';
     q.forEach((s,i) => {
       const row = document.createElement('div'); row.className='row';
-      row.innerHTML = '<div class=qnum><span style="color:#fa233b">\u25c6</span> '+(i+1)+'</div>'
+      row.innerHTML = '<div class=qnum><span style="color:#0091ff">\u25c6</span> '+(i+1)+'</div>'
         + (s.artworkUrl ? '<img src="'+esc(s.artworkUrl)+'">' : '<img>')
         + '<div class=grow><div class=t>'+esc(s.title)+'</div><div class=s>'+esc(s.artist)+'</div></div>'
         + (data.canReorder ? '<div class=acts><button class=mv data-m="-1" '+(i===0?'disabled':'')+'>↑</button><button class=mv data-m="1" '+(i===q.length-1?'disabled':'')+'>↓</button></div>' : '');
-      if (data.canTransport){ row.style.cursor='pointer'; row.title='Tap to play now';
+      if (data.canTransport){ row.style.cursor='pointer'; row.title=${org.json.JSONObject.quote(tTapPlay)};
         row.onclick = async () => { row.style.opacity=.5; await call('/guest-play',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source:'user',index:i})}); refresh(); }; }
       row.querySelectorAll('button').forEach(b => b.onclick = async (e) => { e.stopPropagation();
         const to = i + parseInt(b.dataset.m); if (to<0 || to>=q.length) return;
@@ -664,7 +691,7 @@ async function refresh(){
       });
       box.appendChild(row);
     });
-    if (!q.length) box.innerHTML = '<div class=empty>Queue is empty — search above to add a song.</div>';
+    if (!q.length) box.innerHTML = '<div class=empty>$tEmptyQ</div>';
   }
   // The TV's own upcoming queue (read-only) — rebuild only when it changed.
   const mq = data.mainQueue || [];
@@ -677,25 +704,25 @@ async function refresh(){
       row.innerHTML = '<div class=qnum>'+(i+1)+'</div>'
         + (s.artworkUrl ? '<img src="'+esc(s.artworkUrl)+'">' : '<img>')
         + '<div class=grow><div class=t>'+esc(s.title)+'</div><div class=s>'+esc(s.artist)+'</div></div>';
-      if (data.canTransport){ row.style.cursor='pointer'; row.title='Tap to jump to this song';
+      if (data.canTransport){ row.style.cursor='pointer'; row.title=${org.json.JSONObject.quote(tTapJump)};
         row.onclick = async () => { row.style.opacity=.5; await call('/guest-play',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source:'main',index:i})}); refresh(); }; }
       mbox.appendChild(row);
     });
-    if (!mq.length) mbox.innerHTML = '<div class=empty>Nothing queued on the TV.</div>';
+    if (!mq.length) mbox.innerHTML = '<div class=empty>$tEmptyMq</div>';
   }
 }
 async function search(){
   const term = $('q').value.trim(); if (!term) return;
-  $('results').innerHTML = '<div class="empty spin">Searching…</div>';
+  $('results').innerHTML = '<div class="empty spin">$tSearching</div>';
   const {ok, data} = await call('/guest-search?q=' + encodeURIComponent(term));
   const box = $('results'); box.innerHTML = '';
   const songs = Array.isArray(data) ? data : [];
-  if (!ok){ box.innerHTML = '<div class=empty>Search failed — try again.</div>'; return; }
+  if (!ok){ box.innerHTML = '<div class=empty>$tSearchFail</div>'; return; }
   songs.forEach(s => {
     const row = document.createElement('div'); row.className='row';
     row.innerHTML = (s.artworkUrl ? '<img src="'+esc(s.artworkUrl)+'">' : '<img>')
       + '<div class=grow><div class=t>'+esc(s.title)+'</div><div class=s>'+esc(s.artistName)+'</div></div>'
-      + '<div class=acts><button class="pill ghost">Next</button><button class=pill>+ Queue</button></div>';
+      + '<div class=acts><button class="pill ghost">$tNextBtn</button><button class=pill>$tAddBtn</button></div>';
     const [bNext, bAdd] = row.querySelectorAll('button');
     const send = async (action, btn) => {
       btn.disabled = true; const orig = btn.textContent; btn.textContent = '✓';
@@ -708,12 +735,13 @@ async function search(){
     bNext.onclick = () => send('next', bNext);
     box.appendChild(row);
   });
-  if (!box.children.length) box.innerHTML = '<div class=empty>No results.</div>';
+  if (!box.children.length) box.innerHTML = '<div class=empty>$tNoRes</div>';
 }
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.target.blur(); search(); } });
 refresh();
 setInterval(refresh, 2000);
 </script></body></html>"""
+    }
 
     private fun handleRelay(out: BufferedOutputStream, body: String) {
         val (target, text, enter) = try {
@@ -730,9 +758,8 @@ setInterval(refresh, 2000);
         val handler = signInRelay
         val ok = handler != null && runCatching { handler(kind, text, enter) }.getOrDefault(false)
         if (!ok) {
-            send(out, 409, "application/json",
-                "{\"ok\":false,\"error\":\"No Apple sign-in is open on the TV. On the TV open Dev → Account → Sign In (or onboarding → Sign in on this TV), then try again.\"}",
-                "Cache-Control: no-store\r\n")
+            val errMsg = if (com.applemusicktv.util.AppLocale.isPortuguese()) "Nenhum login da Apple está aberto na TV. Abra Configurações → Desenvolvedor → Entrar na TV e tente novamente." else "No Apple sign-in is open on the TV. On the TV open Settings → Developer → Sign In, then try again."
+            send(out, 409, "application/json", org.json.JSONObject().put("ok", false).put("error", errMsg).toString(), "Cache-Control: no-store\r\n")
             return
         }
         addLog("OK", "Phone relay → TV sign-in: $kind filled (${text.length} chars${if (enter) ", + Enter" else ""})")
@@ -740,40 +767,61 @@ setInterval(refresh, 2000);
     }
 
     /** Phone page served at /signin: type here, it fills the field on the TV's Apple login. */
-    private fun signInHtml(): String = """<!DOCTYPE html><html lang=en><head><meta charset=UTF-8>
-<meta name=viewport content="width=device-width,initial-scale=1"><title>Apple Music TV — phone sign-in relay</title>
+    private fun signInHtml(): String {
+        val pt = com.applemusicktv.util.AppLocale.isPortuguese()
+        val langAttr = if (pt) "pt-BR" else "en"
+        val sTitle = if (pt) "Apple Music TV — teclado de login no celular" else "Apple Music TV — phone sign-in relay"
+        val sH1 = if (pt) "Entrar — digite no celular" else "Sign in — type on your phone"
+        val sCheck = if (pt) "Verificando se há um login aberto na TV…" else "Checking whether a sign-in is open on the TV…"
+        val sAskTv = if (pt) "Abrir tela de login na TV" else "Ask the TV to open sign-in"
+        val sIntro = if (pt) "Use o botão acima (ou abra <b>Entrar</b> na TV em Configurações → Desenvolvedor) para abrir o login da Apple na TV. Depois digite abaixo: o texto aparece no campo correspondente na TV. <b>Preencher + Enter</b> confirma apenas <i>aquela etapa</i>. Após enviar senha ou código, o campo é limpo aqui." else "Use the button above (or open <b>Sign In</b> on the TV — Settings → Developer → Sign In, or the setup screen) so Apple’s login is on the TV screen. Then type below: the text appears in the matching field on the TV screen. <b>Fill + Enter</b> presses Return in that field for <i>that step only</i>. After sending a password or code it is cleared from this page."
+        val sLblEmail = if (pt) "E-mail / Conta Apple" else "Email / Apple ID"
+        val sFillEmail = if (pt) "Preencher e-mail na TV" else "Fill email on TV"
+        val sFillEmailGo = if (pt) "Preencher + Enter (continuar)" else "Fill + Enter (continue)"
+        val sLblPass = if (pt) "Senha" else "Password"
+        val sFillPass = if (pt) "Preencher senha na TV" else "Fill password on TV"
+        val sFillPassGo = if (pt) "Preencher + Enter (entrar)" else "Fill + Enter (sign in)"
+        val sLblCode = if (pt) "Código de verificação (2FA, se a TV pedir)" else "Verification code (2FA, if the TV asks)"
+        val sFillCode = if (pt) "Preencher código na TV" else "Fill code on TV"
+        val sFillCodeGo = if (pt) "Preencher + Enter" else "Fill + Enter"
+        val sNote = if (pt) "Enviado apenas para sua TV nesta rede Wi-Fi, direto para o login aberto nela. Nunca é salvo em logs." else "Sent only to your TV on this Wi-Fi, into the sign-in already open there. It is never logged."
+        val sOpenYes = if (pt) "● Login aberto na TV — digite aqui para preencher." else "● A sign-in is open on the TV — typing here will fill it."
+        val sOpenNo = if (pt) "○ Nenhum login aberto na TV — abra o login na TV primeiro." else "○ No sign-in open on the TV yet — open Sign In on the TV first."
+        val sErrReach = if (pt) "Não foi possível conectar ao servidor da TV." else "Could not reach the TV server."
+        val sEmpty = if (pt) "O campo está vazio — digite algo primeiro." else "That field is empty — type something first."
+        val sSending = if (pt) "Enviando…" else "Sending…"
+        val sSentOk = if (pt) "Enviado!" else "Sent!"
+        val sNetErr = if (pt) "Não foi possível alcançar a TV. Verifique o Wi-Fi." else "Could not reach the TV. Is its web server on and are you on the same Wi-Fi?"
+        return """<!DOCTYPE html><html lang=$langAttr><head><meta charset=UTF-8>
+<meta name=viewport content="width=device-width,initial-scale=1"><title>$sTitle</title>
 <style>
 *{box-sizing:border-box}body{font-family:-apple-system,sans-serif;background:#0a0a0a;color:#e5e5e7;padding:20px;max-width:560px;margin:auto}
 h1{font-size:19px;margin-bottom:4px}p{font-size:12px;color:#888;line-height:1.5;margin-bottom:10px}
 label{display:block;font-size:11px;font-weight:600;color:#777;text-transform:uppercase;letter-spacing:.6px;margin:16px 0 6px}
 input{width:100%;background:#1c1c1e;border:1.5px solid #2c2c2e;border-radius:8px;color:#fff;font-size:17px;padding:14px;outline:none}
-input:focus{border-color:#fa233b}
+input:focus{border-color:#0091ff}
 .row{display:flex;gap:8px;margin-top:8px}
 button{flex:1;padding:13px;border-radius:8px;font-size:14px;font-weight:600;border:none;cursor:pointer;background:#2c2c2e;color:#fff}
-button:active{opacity:.7}button.go{background:#fa233b}
+button:active{opacity:.7}button.go{background:#0091ff}
 #st{margin-top:16px;font-size:13px;line-height:1.5;min-height:20px;color:#34c759}
 #st.err{color:#ff453a}#open{color:#ffd60a;font-size:12px;margin-bottom:4px}
 .note{font-size:11px;color:#555;margin-top:14px}
 </style></head><body>
-<h1>Sign in — type on your phone</h1>
-<div id=open>Checking whether a sign-in is open on the TV…</div>
-<form method=POST action=/request-signin style="margin:8px 0 4px"><button type=submit style="width:100%;padding:13px;border-radius:8px;font-size:14px;font-weight:600;border:none;cursor:pointer;background:#fa233b;color:#fff">Ask the TV to open sign-in</button></form>
-<p>Use the red button above (or open <b>Sign In</b> on the TV — Dev → Account → Sign In, or the setup screen) so Apple’s login is on the TV screen.
-Then type below: the text appears in the matching field on the TV screen. Filling a field never submits it —
-<b>Send + Enter</b> presses Return in that field, which is Apple’s Continue / Sign In for <i>that step only</i>.
-After sending a password or code it is cleared from this page.</p>
-<label>Email / Apple ID</label>
+<h1>$sH1</h1>
+<div id=open>$sCheck</div>
+<form method=POST action=/request-signin style="margin:8px 0 4px"><button type=submit style="width:100%;padding:13px;border-radius:8px;font-size:14px;font-weight:600;border:none;cursor:pointer;background:#0091ff;color:#fff">$sAskTv</button></form>
+<p>$sIntro</p>
+<label>$sLblEmail</label>
 <input id=email type=email autocomplete=username autocapitalize=off autocorrect=off spellcheck=false>
-<div class=row><button onclick="send('email',false)">Fill email on TV</button><button class=go onclick="send('email',true)">Fill + Enter (continue)</button></div>
-<label>Password</label>
+<div class=row><button onclick="send('email',false)">$sFillEmail</button><button class=go onclick="send('email',true)">$sFillEmailGo</button></div>
+<label>$sLblPass</label>
 <input id=password type=password autocomplete=current-password>
-<div class=row><button onclick="send('password',false)">Fill password on TV</button><button class=go onclick="send('password',true)">Fill + Enter (sign in)</button></div>
-<label>Verification code (2FA, if the TV asks)</label>
+<div class=row><button onclick="send('password',false)">$sFillPass</button><button class=go onclick="send('password',true)">$sFillPassGo</button></div>
+<label>$sLblCode</label>
 <input id=code type=text inputmode=numeric autocomplete=one-time-code autocapitalize=off autocorrect=off spellcheck=false>
-<div class=row><button onclick="send('code',false)">Fill code on TV</button><button class=go onclick="send('code',true)">Fill + Enter</button></div>
+<div class=row><button onclick="send('code',false)">$sFillCode</button><button class=go onclick="send('code',true)">$sFillCodeGo</button></div>
 <div id=st></div>
-<div class=note>Sent only to your TV on this Wi-Fi, into the sign-in already open there. It is never logged.
-The token itself is captured by the TV — Apple locks it to its own site, which is why the login stays on the TV screen.</div>
+<div class=note>$sNote</div>
 <script>
 function setStatus(msg, err){ var el=document.getElementById('st'); el.textContent=msg||''; el.className=err?'err':''; }
 async function pollOpen(){
@@ -781,27 +829,28 @@ async function pollOpen(){
     var r = await fetch('/relay-status', {cache:'no-store'});
     var s = await r.json();
     document.getElementById('open').textContent = s.active
-      ? '● A sign-in is open on the TV — typing here will fill it.'
-      : '○ No sign-in open on the TV yet — open Sign In on the TV first.';
-  } catch(e) { document.getElementById('open').textContent = 'Could not reach the TV server.'; }
+      ? ${org.json.JSONObject.quote(sOpenYes)}
+      : ${org.json.JSONObject.quote(sOpenNo)};
+  } catch(e) { document.getElementById('open').textContent = ${org.json.JSONObject.quote(sErrReach)}; }
 }
 setInterval(pollOpen, 3000); pollOpen();
 async function send(target, enter){
   var el = document.getElementById(target);
   var text = el.value;
-  if (!text) { setStatus('That field is empty — type something first.', true); return; }
-  setStatus('Sending…');
+  if (!text) { setStatus(${org.json.JSONObject.quote(sEmpty)}, true); return; }
+  setStatus(${org.json.JSONObject.quote(sSending)});
   try {
     var r = await fetch('/relay-input', {method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({target:target, text:text, enter:enter})});
     var s = await r.json().catch(function(){ return {}; });
-    if (!r.ok || !s.ok) { setStatus(s.error || ('TV rejected it (HTTP ' + r.status + ')'), true); return; }
+    if (!r.ok || !s.ok) { setStatus(s.error || ('HTTP ' + r.status), true); return; }
     if (target !== 'email') el.value = '';
-    setStatus('Sent ' + target + ' (' + text.length + ' chars)' + (enter ? ' + Enter — watch the TV for the next step.' : ' — watch it appear on the TV.'));
-  } catch(e) { setStatus('Could not reach the TV. Is its web server on and are you on the same Wi-Fi?', true); }
+    setStatus(${org.json.JSONObject.quote(sSentOk)});
+  } catch(e) { setStatus(${org.json.JSONObject.quote(sNetErr)}, true); }
 }
 </script>
 </body></html>"""
+    }
 
     private fun parseField(body: String, field: String) =
         body.split("&").find { it.startsWith("$field=") }?.removePrefix("$field=")
@@ -880,17 +929,78 @@ async function send(target, enter){
         val guestQr = if (gLevel != com.applemusicktv.data.GuestLevel.OFF && gToken.isNotBlank()) qrSvg(guestUrl) else ""
         val guestLevelButtons = com.applemusicktv.data.GuestLevel.entries.joinToString("") { lvl ->
             val sel = lvl == gLevel
-            "<button name=level value=${lvl.name} class='btn ${if (sel) "btn-p" else "btn-s"}' type=submit style='text-align:left;margin-top:0'>${lvl.label}<div style='font-size:10px;font-weight:400;color:${if (sel) "#ffd7dc" else "#555"}'>${lvl.hint}</div></button>"
+            "<button name=level value=${lvl.name} class='btn ${if (sel) "btn-p" else "btn-s"}' type=submit style='text-align:left;margin-top:0'>${lvl.localizedLabel()}<div style='font-size:10px;font-weight:400;color:${if (sel) "#d6ecff" else "#555"}'>${lvl.localizedHint()}</div></button>"
         }
+        val pt = com.applemusicktv.util.AppLocale.isPortuguese()
+        val langAttr = if (pt) "pt-BR" else "en"
+        val hNoLogs = if (pt) "Sem logs." else "No logs."
+        val hNoReqs = if (pt) "Nenhuma requisição." else "No requests."
         val logRows = getLogs().reversed().take(80).joinToString("") { log ->
             val cls = when { log.contains("[OK]") -> "g"; log.contains("[ERROR]") -> "r"; log.contains("[WARN]") -> "y"; else -> "d" }
             "<div class=$cls>${log.replace("<","&lt;")}</div>"
-        }.ifEmpty { "<div class=d>No logs yet.</div>" }
+        }.ifEmpty { "<div class=d>$hNoLogs</div>" }
         val netRows = NetworkLog.getAll().reversed().take(100).joinToString("") { log ->
             val cls = when { log.contains("✓") -> "g"; log.contains("✗") -> "r"; else -> "d" }
             "<div class=$cls>${log.replace("<","&lt;")}</div>"
-        }.ifEmpty { "<div class=d>No requests yet.</div>" }
-        return """<!DOCTYPE html><html lang=en><head><meta charset=UTF-8><meta name=viewport content="width=device-width,initial-scale=1">
+        }.ifEmpty { "<div class=d>$hNoReqs</div>" }
+        val hStatus = "Status"
+        val hMutActive = if (pt) "Music-User-Token ativo" else "Music-User-Token active"
+        val hNoToken = if (pt) "Sem token" else "No token"
+        val hNotSet = if (pt) "Não definido — cole abaixo" else "Not set — paste below"
+        val hConnect = if (pt) "Conectar Apple Music — escolha uma opção" else "Connect Apple Music — pick one"
+        val hOpt1 = if (pt) "<b style=\"color:#fff\">Opção 1 — Cole seu Music-User-Token.</b> Obtenha pelo app AM MUT Extractor ou por <code>music.apple.com</code> no navegador do PC (veja abaixo) e cole aqui:" else "<b style=\"color:#fff\">Option 1 — Paste your Music-User-Token.</b> Get it from the AM MUT Extractor app, or from <code>music.apple.com</code> in a desktop browser (see below), then paste it here:"
+        val hPastePh = if (pt) "eyJra… cole seu Music-User-Token aqui" else "eyJra… paste your Music-User-Token here"
+        val hSaveTok = if (pt) "Salvar token" else "Save Token"
+        val hClearTok = if (pt) "Limpar token" else "Clear Token"
+        val hOpt2 = if (pt) "<b style=\"color:#fff\">Opção 2 — Digite sua Conta Apple neste celular.</b> Toque no botão abaixo e o login oficial da Apple abre <b>na TV</b>. Depois digite seu e-mail, senha e código na próxima página aqui — o texto preenche na TV automaticamente." else "<b style=\"color:#fff\">Option 2 — Type your Apple ID on this phone.</b> Press the button and Apple’s real sign-in opens <b>on the TV</b>. Then type your email / password / code on the next page here — it fills the TV screen, and the TV grabs the token itself."
+        val hOpenSignIn = if (pt) "Abrir login na TV e digitar aqui" else "Open sign-in on the TV, then type here"
+        val hNoPhone = if (pt) "Sem celular por perto? Na TV: Configurações → Desenvolvedor → Entrar." else "No phone handy? On the TV: Settings → Developer → Sign In."
+        val hLyrOff = if (pt) "Ajuste de sincronia das letras" else "Lyrics Offset"
+        val hCurOff = if (pt) "Ajuste atual" else "Current offset"
+        val hSetOff = if (pt) "Salvar ajuste (ms)" else "Set Offset (ms)"
+        val hOffTip = if (pt) "Positivo = letra aparece antes. Negativo = depois. Tente +200 se a letra parecer atrasada." else "Positive = lyrics show earlier. Negative = later. Try +200 if lyrics feel late."
+        val hBeatLat = if (pt) "Latência da batida" else "Beat Latency"
+        val hCurLat = if (pt) "Latência atual" else "Current latency"
+        val hApplyReset = if (pt) "Aplicar e redefinir" else "Apply &amp; Reset"
+        val hLatTip = if (pt) "0 = alto-falantes da TV. ~200 = Bluetooth comum." else "0 = TV speakers. ~200 = typical Bluetooth. Resets beat buffer on apply."
+        val hPcSrv = if (pt) "Computador (servidor proxy)" else "Computer (proxy server)"
+        val hCur = if (pt) "Atual" else "Current"
+        val hNotSetShort = if (pt) "não definido" else "not set"
+        val hSetIp = if (pt) "Definir IP do computador" else "Set Computer IP"
+        val hIpTip = if (pt) "Porta 3000 é usada por padrão. Deixe em branco para usar o padrão interno." else "Port 3000 is assumed. Leave blank to use the built-in default."
+        val hGuestTitle = if (pt) "Fila de Convidados" else "Guest Queue"
+        val hGuestDesc = if (pt) "Permita que convidados adicionem músicas pelo celular. Escolha o nível de permissão:" else "Let guests add songs from their phone. Tap a level to set what they can do:"
+        val hScanJoin = if (pt) "Escaneie para entrar" else "Scan to join"
+        val hPickLevel = if (pt) "Escolha um nível acima para exibir o QR code." else "Pick a level above to show the join QR code."
+        val hVolTitle = if (pt) "Nivelamento de volume" else "Volume Leveling"
+        val hVolOn = if (pt) "ATIVADO — equilibrando o volume entre faixas" else "ON — evening out loudness"
+        val hVolOff = if (pt) "DESATIVADO — cada faixa no seu volume original" else "OFF — each track at its own level"
+        val hTurnOff = if (pt) "Desativar" else "Turn OFF"
+        val hTurnOn = if (pt) "Ativar" else "Turn ON"
+        val hVolTip = if (pt) "Ajuste automático suave para equilibrar faixas baixas e altas. Tem efeito imediato." else "Slow automatic gain so quiet masters come up and loud ones come down. Takes effect immediately."
+        val hBgTitle = if (pt) "Reprodução em segundo plano" else "Background Play"
+        val hBgOn = if (pt) "ATIVADO — continua tocando ao sair do app" else "ON — keeps playing in background"
+        val hBgOff = if (pt) "DESATIVADO — pausa ao sair do app" else "OFF — pauses when you leave"
+        val hNextLaunch = if (pt) "Aplica na próxima abertura do app." else "Applies on the next app launch."
+        val hCfTitle = "Crossfade"
+        val hCfLen = if (pt) "Duração atual" else "Current length"
+        val hSetCf = if (pt) "Definir crossfade" else "Set Crossfade"
+        val hCfTip = if (pt) "Aplica a partir da próxima música." else "Applies from the next song — a fade already running keeps its length."
+        val hBugTitle = if (pt) "Relatório de erro" else "Bug Report"
+        val hLastCrash = if (pt) "Último erro" else "Last crash"
+        val hCrashYes = if (pt) "erro registrado" else "crash on file"
+        val hCrashNo = if (pt) "nenhum" else "none"
+        val hDlReport = if (pt) "Baixar relatório de erro" else "Download Bug Report"
+        val hClearCrash = if (pt) "Limpar registro de erro" else "Clear crash log"
+        val hBugTip = if (pt) "Gera um arquivo de texto com versão do app, dispositivo, último erro e logs recentes." else "Bundles app version, device, the last crash and recent app + network logs into one text file to share."
+        val hHowToken = if (pt) "Como obter seu token" else "How to get your token"
+        val hHowSteps = if (pt) "<li>Abra <strong style=color:#ccc>music.apple.com</strong> no Chrome e faça login</li><li>DevTools (F12) → aba Rede (Network)</li><li>Reproduza qualquer música</li><li>Encontre a requisição para <code>amp-api-edge.music.apple.com</code></li><li>Copie o valor do cabeçalho <code>Media-User-Token</code></li>" else "<li>Open <strong style=color:#ccc>music.apple.com</strong> in Chrome · sign in</li><li>DevTools (F12) → Network tab</li><li>Play any song</li><li>Find request to <code>amp-api-edge.music.apple.com</code></li><li>Copy the <code>Media-User-Token</code> request header value</li>"
+        val hNetAct = if (pt) "Atividade de rede" else "Network Activity"
+        val hAppLogs = if (pt) "Logs do app" else "App Logs"
+        val hCopy = if (pt) "Copiar" else "Copy"
+        val hCopied = if (pt) "Copiado!" else "Copied!"
+        val hCopyFail = if (pt) "Erro ao copiar" else "Copy failed"
+        return """<!DOCTYPE html><html lang=$langAttr><head><meta charset=UTF-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>Apple Music TV</title><style>
 *{box-sizing:border-box;margin:0;padding:0}body{font-family:-apple-system,sans-serif;background:#0a0a0a;color:#e5e5e7;padding:20px;max-width:620px;margin:auto}
 h1{font-size:20px;font-weight:700;margin-bottom:2px}
@@ -904,11 +1014,11 @@ h2{font-size:10px;font-weight:600;color:#555;text-transform:uppercase;letter-spa
 .label{font-size:13px;color:#ccc}
 .sub2{font-size:10px;color:#555;font-family:monospace;word-break:break-all;margin-top:2px}
 textarea{width:100%;background:#1c1c1e;border:1.5px solid #2c2c2e;border-radius:8px;color:#e5e5e7;font-family:monospace;font-size:11px;padding:10px;min-height:80px;outline:none;resize:vertical}
-textarea:focus{border-color:#fa233b}
+textarea:focus{border-color:#0091ff}
 .btn{display:block;width:100%;padding:12px;border-radius:8px;font-size:14px;font-weight:600;border:none;cursor:pointer;margin-top:8px;text-align:center}
-.btn-p{background:#fa233b;color:#fff}.btn-s{background:#1c1c1e;color:#888}
+.btn-p{background:#0091ff;color:#fff}.btn-s{background:#1c1c1e;color:#888}
 .btn:active{opacity:.7}
-ol{font-size:12px;color:#666;line-height:2.4;padding-left:18px}code{color:#fa233b;font-family:monospace;font-size:11px}
+ol{font-size:12px;color:#666;line-height:2.4;padding-left:18px}code{color:#0091ff;font-family:monospace;font-size:11px}
 .logs{background:#080808;border-radius:8px;padding:10px;max-height:240px;overflow-y:auto;font-family:monospace;font-size:10px;line-height:1.8}
 .rbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
 .rbtn{background:none;border:1px solid #222;color:#555;padding:4px 12px;border-radius:6px;font-size:11px;cursor:pointer}
@@ -918,17 +1028,17 @@ ol{font-size:12px;color:#666;line-height:2.4;padding-left:18px}code{color:#fa233
 function refresh(){
   fetch('/status').then(r=>r.json()).then(s=>{
     const el=document.getElementById('status');
-    if(el)el.innerHTML=s.hasMUT?'<div class="row"><div class="dot dot-g"></div><div><div class=label>Music-User-Token active</div></div></div>':'<div class="row"><div class="dot dot-r"></div><div><div class=label>No token</div></div></div>';
+    if(el)el.innerHTML=s.hasMUT?'<div class="row"><div class="dot dot-g"></div><div><div class=label>$hMutActive</div></div></div>':'<div class="row"><div class="dot dot-r"></div><div><div class=label>$hNoToken</div></div></div>';
     const np=document.getElementById('np');
     if(np){if(s.npTitle){np.style.display='flex';document.getElementById('npt').textContent=(s.npPlaying?'▶ ':'⏸ ')+s.npTitle;document.getElementById('npa').textContent=s.npArtist||'';}else{np.style.display='none';}}
   });
   fetch('/logs').then(r=>r.json()).then(logs=>{
     const el=document.getElementById('applogs');
-    if(el)el.innerHTML=logs.reverse().slice(0,80).map(l=>{const c=l.includes('[OK]')?'g':l.includes('[ERROR]')?'r':l.includes('[WARN]')?'y':'d';return'<div class='+c+'>'+l.replace(/</g,'&lt;')+'</div>';}).join('')||'<div class=d>No logs.</div>';
+    if(el)el.innerHTML=logs.reverse().slice(0,80).map(l=>{const c=l.includes('[OK]')?'g':l.includes('[ERROR]')?'r':l.includes('[WARN]')?'y':'d';return'<div class='+c+'>'+l.replace(/</g,'&lt;')+'</div>';}).join('')||'<div class=d>$hNoLogs</div>';
   });
   fetch('/netlogs').then(r=>r.json()).then(logs=>{
     const el=document.getElementById('netlogs');
-    if(el)el.innerHTML=logs.reverse().slice(0,100).map(l=>{const c=l.includes('✓')?'g':l.includes('✗')?'r':'d';return'<div class='+c+'>'+l.replace(/</g,'&lt;')+'</div>';}).join('')||'<div class=d>No requests.</div>';
+    if(el)el.innerHTML=logs.reverse().slice(0,100).map(l=>{const c=l.includes('✓')?'g':l.includes('✗')?'r':'d';return'<div class='+c+'>'+l.replace(/</g,'&lt;')+'</div>';}).join('')||'<div class=d>$hNoReqs</div>';
   });
 }
 setInterval(refresh,3000);refresh();
@@ -936,7 +1046,7 @@ function copyLogs(id){
   fetch(id==='applogs'?'/logs':'/netlogs').then(r=>r.json()).then(logs=>{
     const text=logs.reverse().join('\n');
     const b=document.getElementById('copy-'+id);
-    const done=()=>{const orig=b.textContent;b.textContent='Copied!';setTimeout(()=>b.textContent=orig,1500);};
+    const done=()=>{const orig=b.textContent;b.textContent='$hCopied';setTimeout(()=>b.textContent=orig,1500);};
     // navigator.clipboard only exists in a secure context (HTTPS/localhost). This
     // page is served over plain HTTP on a LAN IP, so it's usually undefined — fall
     // back to a hidden textarea + execCommand, which works in insecure contexts.
@@ -952,8 +1062,8 @@ function legacyCopy(text,done,b){
     document.body.appendChild(ta);ta.focus();ta.select();
     const ok=document.execCommand('copy');
     document.body.removeChild(ta);
-    if(ok)done();else{b.textContent='Copy failed';setTimeout(()=>b.textContent='Copy',1500);}
-  }catch(e){b.textContent='Copy failed';setTimeout(()=>b.textContent='Copy',1500);}
+    if(ok)done();else{b.textContent='$hCopyFail';setTimeout(()=>b.textContent='$hCopy',1500);}
+  }catch(e){b.textContent='$hCopyFail';setTimeout(()=>b.textContent='$hCopy',1500);}
 }
 </script>
 </head><body>
@@ -966,127 +1076,118 @@ function legacyCopy(text,done,b){
 </div>
 
 <div class=card>
-<h2>Status</h2>
+<h2>$hStatus</h2>
 <div id=status>
-<div class=row><div class="dot ${if(has)"dot-g" else "dot-r"}"></div><div><div class=label>Music-User-Token</div>${if(has)"<div class=sub2>$preview</div>" else "<div class=sub2 style=color:#555>Not set — paste below</div>"}</div></div>
+<div class=row><div class="dot ${if(has)"dot-g" else "dot-r"}"></div><div><div class=label>Music-User-Token</div>${if(has)"<div class=sub2>$preview</div>" else "<div class=sub2 style=color:#555>$hNotSet</div>"}</div></div>
 </div>
 </div>
 
 <div class=card>
-<h2>Connect Apple Music — pick one</h2>
-<div style="font-size:13px;color:#aaa;line-height:1.55"><b style="color:#fff">Option 1 — Paste your Music-User-Token.</b>
-Get it from the AM MUT Extractor app, or from <code>music.apple.com</code> in a desktop browser (see “How to get your token” below), then paste it here:</div>
+<h2>$hConnect</h2>
+<div style="font-size:13px;color:#aaa;line-height:1.55">$hOpt1</div>
 <form method=POST action=/set-token>
-<textarea name=mut placeholder="eyJra… paste your Music-User-Token here"></textarea>
-<button class="btn btn-p" type=submit>Save Token</button>
+<textarea name=mut placeholder="$hPastePh"></textarea>
+<button class="btn btn-p" type=submit>$hSaveTok</button>
 </form>
-${if(has)"<form method=POST action=/clear-token><button class='btn btn-s' type=submit>Clear Token</button></form>" else ""}
-<div style="font-size:13px;color:#aaa;line-height:1.55;margin-top:16px"><b style="color:#fff">Option 2 — Type your Apple ID on this phone.</b>
-Press the button and Apple’s real sign-in opens <b>on the TV</b>. Then type your email / password / code on the next page here — it fills the TV screen, and the TV grabs the token itself. (The login has to happen on the TV: Apple locks the token to its own site, so a phone-only sign-in isn’t possible.)</div>
+${if(has)"<form method=POST action=/clear-token><button class='btn btn-s' type=submit>$hClearTok</button></form>" else ""}
+<div style="font-size:13px;color:#aaa;line-height:1.55;margin-top:16px">$hOpt2</div>
 <form method=POST action=/request-signin>
-<button class="btn btn-p" type=submit>Open sign-in on the TV, then type here</button>
+<button class="btn btn-p" type=submit>$hOpenSignIn</button>
 </form>
-<div style="font-size:10px;color:#555;margin-top:8px">No phone handy? On the TV: Dev → Account → Sign In opens the same Apple login, typed with the remote.</div>
+<div style="font-size:10px;color:#555;margin-top:8px">$hNoPhone</div>
 </div>
 
 <div class=card>
-<h2>Lyrics Offset</h2>
-<div class=row><div class=label>Current offset</div><div class=sub2 style=color:#aaa>${currentOffset}ms</div></div>
+<h2>$hLyrOff</h2>
+<div class=row><div class=label>$hCurOff</div><div class=sub2 style=color:#aaa>${currentOffset}ms</div></div>
 <form method=POST action=/set-lyrics-offset>
 <input name=offset type=number value="$currentOffset" placeholder="0" style="width:100%;background:#1c1c1e;border:1.5px solid #2c2c2e;border-radius:8px;color:#e5e5e7;font-family:monospace;font-size:13px;padding:10px;outline:none;margin-top:4px">
-<button class="btn btn-p" type=submit style=margin-top:8px>Set Offset (ms)</button>
+<button class="btn btn-p" type=submit style=margin-top:8px>$hSetOff</button>
 </form>
-<div style="font-size:10px;color:#555;margin-top:8px">Positive = lyrics show earlier. Negative = later. Try +200 if lyrics feel late.</div>
+<div style="font-size:10px;color:#555;margin-top:8px">$hOffTip</div>
 </div>
 
 <div class=card>
-<h2>Beat Latency</h2>
-<div class=row><div class=label>Current latency</div><div class=sub2 style=color:#aaa>${currentBeatLatency}ms</div></div>
+<h2>$hBeatLat</h2>
+<div class=row><div class=label>$hCurLat</div><div class=sub2 style=color:#aaa>${currentBeatLatency}ms</div></div>
 <form method=POST action=/set-beat-latency>
-<input name=latency type=range min=0 max=500 step=10 value="$currentBeatLatency" oninput="document.getElementById('bv').textContent=this.value+'ms'" style="width:100%;accent-color:#fa233b;margin-top:8px">
+<input name=latency type=range min=0 max=500 step=10 value="$currentBeatLatency" oninput="document.getElementById('bv').textContent=this.value+'ms'" style="width:100%;accent-color:#0091ff;margin-top:8px">
 <div style="font-size:12px;color:#aaa;text-align:center;margin-top:4px"><span id=bv>${currentBeatLatency}ms</span></div>
-<button class="btn btn-p" type=submit style=margin-top:8px>Apply &amp; Reset</button>
+<button class="btn btn-p" type=submit style=margin-top:8px>$hApplyReset</button>
 </form>
-<div style="font-size:10px;color:#555;margin-top:8px">0 = TV speakers. ~200 = typical Bluetooth. Resets beat buffer on apply.</div>
+<div style="font-size:10px;color:#555;margin-top:8px">$hLatTip</div>
 </div>
 
 <div class=card>
-<h2>Computer (proxy server)</h2>
-<div class=row><div class=label>Current</div><div class=sub2 style=color:#aaa>${if (serverIp.isEmpty()) "not set" else serverIp}</div></div>
+<h2>$hPcSrv</h2>
+<div class=row><div class=label>$hCur</div><div class=sub2 style=color:#aaa>${if (serverIp.isEmpty()) hNotSetShort else serverIp}</div></div>
 <form method=POST action=/set-server-ip>
 <input name=serverip type=text inputmode=decimal placeholder="192.168.1.190" value="$serverIp" style="width:100%;box-sizing:border-box;padding:10px;margin-top:8px;border-radius:6px;border:1px solid #333;background:#0d0d0d;color:#fff;font-family:monospace;font-size:15px">
-<button class="btn btn-p" type=submit style=margin-top:8px>Set Computer IP</button>
+<button class="btn btn-p" type=submit style=margin-top:8px>$hSetIp</button>
 </form>
-<div style="font-size:10px;color:#555;margin-top:8px">Port 3000 is assumed. Needed for browse, library, search and lyrics. Leave blank to use the built-in default.</div>
+<div style="font-size:10px;color:#555;margin-top:8px">$hIpTip</div>
 </div>
 
-<!-- Standalone toggle moved to the on-TV Dev menu (Settings → Standalone playback); removed here so
-     there's one source of truth. The footer still shows its current status. -->
-
 <div class=card>
-<h2>Guest Queue</h2>
-<div style="font-size:12px;color:#aaa;margin-bottom:10px">Let guests add songs from their phone. Tap a level to set what they can do:</div>
+<h2>$hGuestTitle</h2>
+<div style="font-size:12px;color:#aaa;margin-bottom:10px">$hGuestDesc</div>
 <form method=POST action=/set-guest-level><div style="display:flex;flex-direction:column;gap:6px">$guestLevelButtons</div></form>
-${if (guestQr.isNotEmpty()) "<div style='text-align:center;margin-top:14px'><div style='display:inline-block'>$guestQr</div><div class=sub2 style='color:#aaa;margin-top:8px;word-break:break-all'>Scan to join — $guestUrl</div></div>" else "<div style='font-size:11px;color:#555;margin-top:10px'>Pick a level above to show the join QR code.</div>"}
+${if (guestQr.isNotEmpty()) "<div style='text-align:center;margin-top:14px'><div style='display:inline-block'>$guestQr</div><div class=sub2 style='color:#aaa;margin-top:8px;word-break:break-all'>$hScanJoin — $guestUrl</div></div>" else "<div style='font-size:11px;color:#555;margin-top:10px'>$hPickLevel</div>"}
 </div>
 
 <div class=card>
-<h2>Volume Leveling</h2>
-<div class=row><div class=label>Status</div><div class=sub2 style="color:${if (volLevelOn) "#6bcb77" else "#aaa"}">${if (volLevelOn) "ON — evening out loudness" else "OFF — each track at its own level"}</div></div>
+<h2>$hVolTitle</h2>
+<div class=row><div class=label>$hStatus</div><div class=sub2 style="color:${if (volLevelOn) "#6bcb77" else "#aaa"}">${if (volLevelOn) hVolOn else hVolOff}</div></div>
 <form method=POST action=/set-volume-leveling>
 <input type=hidden name=vol value="${if (volLevelOn) "0" else "1"}">
-<button class="btn ${if (volLevelOn) "" else "btn-p"}" type=submit style=margin-top:8px>${if (volLevelOn) "Turn OFF" else "Turn ON"}</button>
+<button class="btn ${if (volLevelOn) "" else "btn-p"}" type=submit style=margin-top:8px>${if (volLevelOn) hTurnOff else hTurnOn}</button>
 </form>
-<div style="font-size:10px;color:#555;margin-top:8px">Slow automatic gain so quiet masters come up and loud ones come down. Takes effect immediately. Watch it work in the App Logs (VOL lines).</div>
+<div style="font-size:10px;color:#555;margin-top:8px">$hVolTip</div>
 </div>
 
 <div class=card>
-<h2>Background Play</h2>
-<div class=row><div class=label>Status</div><div class=sub2 style="color:${if (bgPlayOn) "#6bcb77" else "#aaa"}">${if (bgPlayOn) "ON — keeps playing in background" else "OFF — pauses when you leave"}</div></div>
+<h2>$hBgTitle</h2>
+<div class=row><div class=label>$hStatus</div><div class=sub2 style="color:${if (bgPlayOn) "#6bcb77" else "#aaa"}">${if (bgPlayOn) hBgOn else hBgOff}</div></div>
 <form method=POST action=/set-background-play>
 <input type=hidden name=bg value="${if (bgPlayOn) "0" else "1"}">
-<button class="btn ${if (bgPlayOn) "" else "btn-p"}" type=submit style=margin-top:8px>${if (bgPlayOn) "Turn OFF" else "Turn ON"}</button>
+<button class="btn ${if (bgPlayOn) "" else "btn-p"}" type=submit style=margin-top:8px>${if (bgPlayOn) hTurnOff else hTurnOn}</button>
 </form>
-<div style="font-size:10px;color:#555;margin-top:8px">Applies on the next app launch.</div>
+<div style="font-size:10px;color:#555;margin-top:8px">$hNextLaunch</div>
 </div>
 
 <div class=card>
-<h2>Crossfade</h2>
-<div class=row><div class=label>Current length</div><div class=sub2 style=color:#aaa>${crossfadeSec}s</div></div>
+<h2>$hCfTitle</h2>
+<div class=row><div class=label>$hCfLen</div><div class=sub2 style=color:#aaa>${crossfadeSec}s</div></div>
 <form method=POST action=/set-crossfade>
-<input name=crossfade type=range min=${CrossfadePreferences.MIN_MS} max=${CrossfadePreferences.MAX_MS} step=500 value="$currentCrossfade" oninput="document.getElementById('cv').textContent=(this.value/1000).toFixed(1)+'s'" style="width:100%;accent-color:#fa233b;margin-top:8px">
+<input name=crossfade type=range min=${CrossfadePreferences.MIN_MS} max=${CrossfadePreferences.MAX_MS} step=500 value="$currentCrossfade" oninput="document.getElementById('cv').textContent=(this.value/1000).toFixed(1)+'s'" style="width:100%;accent-color:#0091ff;margin-top:8px">
 <div style="font-size:12px;color:#aaa;text-align:center;margin-top:4px"><span id=cv>${crossfadeSec}s</span></div>
-<button class="btn btn-p" type=submit style=margin-top:8px>Set Crossfade</button>
+<button class="btn btn-p" type=submit style=margin-top:8px>$hSetCf</button>
 </form>
-<div style="font-size:10px;color:#555;margin-top:8px">Applies from the next song — a fade already running keeps its length. Longer fades need the next track prefetched earlier.</div>
+<div style="font-size:10px;color:#555;margin-top:8px">$hCfTip</div>
 </div>
 
 <div class=card>
-<h2>Bug Report</h2>
-<div class=row><div class=label>Last crash</div><div class=sub2 style="color:${if (com.applemusicktv.util.CrashReporter.lastCrash(context) != null) "#ff3b30" else "#6bcb77"}">${if (com.applemusicktv.util.CrashReporter.lastCrash(context) != null) "crash on file" else "none"}</div></div>
-<a class="btn btn-p" href=/report download style=text-decoration:none>Download Bug Report</a>
-<form method=POST action=/clear-crash><button class="btn btn-s" type=submit>Clear crash log</button></form>
-<div style="font-size:10px;color:#555;margin-top:8px">Bundles app version, device, the last crash and recent app + network logs into one text file to share.</div>
+<h2>$hBugTitle</h2>
+<div class=row><div class=label>$hLastCrash</div><div class=sub2 style="color:${if (com.applemusicktv.util.CrashReporter.lastCrash(context) != null) "#ff3b30" else "#6bcb77"}">${if (com.applemusicktv.util.CrashReporter.lastCrash(context) != null) hCrashYes else hCrashNo}</div></div>
+<a class="btn btn-p" href=/report download style=text-decoration:none>$hDlReport</a>
+<form method=POST action=/clear-crash><button class="btn btn-s" type=submit>$hClearCrash</button></form>
+<div style="font-size:10px;color:#555;margin-top:8px">$hBugTip</div>
 </div>
 
 <div class=card>
-<h2>How to get your token</h2>
+<h2>$hHowToken</h2>
 <ol>
-<li>Open <strong style=color:#ccc>music.apple.com</strong> in Chrome · sign in</li>
-<li>DevTools (F12) → Network tab</li>
-<li>Play any song</li>
-<li>Find request to <code>amp-api-edge.music.apple.com</code></li>
-<li>Copy the <code>Media-User-Token</code> request header value</li>
+$hHowSteps
 </ol>
 </div>
 
 <div class=card>
-<div class=rbar><h2 style=margin:0>Network Activity</h2><div style=display:flex;gap:6px><button class=rbtn id=copy-netlogs onclick="copyLogs('netlogs')">Copy</button><button class=rbtn onclick=refresh()>↻</button></div></div>
+<div class=rbar><h2 style=margin:0>$hNetAct</h2><div style=display:flex;gap:6px><button class=rbtn id=copy-netlogs onclick="copyLogs('netlogs')">$hCopy</button><button class=rbtn onclick=refresh()>↻</button></div></div>
 <div class=logs id=netlogs>$netRows</div>
 </div>
 
 <div class=card>
-<div class=rbar><h2 style=margin:0>App Logs</h2><div style=display:flex;gap:6px><button class=rbtn id=copy-applogs onclick="copyLogs('applogs')">Copy</button><button class=rbtn onclick=refresh()>↻</button></div></div>
+<div class=rbar><h2 style=margin:0>$hAppLogs</h2><div style=display:flex;gap:6px><button class=rbtn id=copy-applogs onclick="copyLogs('applogs')">$hCopy</button><button class=rbtn onclick=refresh()>↻</button></div></div>
 <div class=logs id=applogs>$logRows</div>
 </div>
 </body></html>"""

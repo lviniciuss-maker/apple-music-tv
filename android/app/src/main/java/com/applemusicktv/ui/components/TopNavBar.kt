@@ -42,7 +42,7 @@ private fun EqBars(beatAnalyzer: com.applemusicktv.media.BeatAnalyzer?) {
     Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(12.dp)) {
         listOf(w1, w2, w3).forEach { wob ->
             val frac = (wob * 0.28f + punch * 0.9f).coerceIn(0.18f, 1f)
-            Box(Modifier.width(2.dp).fillMaxHeight(frac).clip(RoundedCornerShape(1.dp)).background(Color(0xFFFA233B)))
+            Box(Modifier.width(2.dp).fillMaxHeight(frac).clip(RoundedCornerShape(1.dp)).background(Color(0xFF0091FF)))
         }
     }
 }
@@ -68,10 +68,16 @@ fun TopNavBar(
     // Apple's tab set: Home / New / Videos / Radio / Library / Search / Now Playing / Dev.
     val tabs = listOf(TopNavTab.ListenNow, TopNavTab.Browse, TopNavTab.Videos, TopNavTab.Radio,
                TopNavTab.Library, TopNavTab.Search, TopNavTab.NowPlaying, TopNavTab.Dev)
+    @Composable
     fun labelFor(tab: TopNavTab): String = when (tab) {
-        TopNavTab.ListenNow -> "Home"
-        TopNavTab.Browse    -> "New"
-        else -> tab.label
+        TopNavTab.ListenNow  -> androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.tab_listen_now)
+        TopNavTab.Browse     -> androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.tab_browse)
+        TopNavTab.Videos     -> androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.tab_videos)
+        TopNavTab.Radio      -> androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.tab_radio)
+        TopNavTab.Library    -> androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.tab_library)
+        TopNavTab.Search     -> androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.tab_search)
+        TopNavTab.NowPlaying -> androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.tab_now_playing)
+        TopNavTab.Dev        -> tab.label
     }
     var isFocused by remember { mutableStateOf(false) }
     // When the Now Playing screen is up, ANY upward entry into the nav bar (from the

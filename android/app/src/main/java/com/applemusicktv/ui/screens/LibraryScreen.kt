@@ -37,8 +37,8 @@ import com.applemusicktv.ui.viewmodel.LibraryViewModel
 import com.applemusicktv.ui.viewmodel.PlayerViewModel
 import com.applemusicktv.ui.viewmodel.SortField
 
-private enum class LibrarySection(val label: String) {
-    Pins("Pins"), Playlists("Playlists"), Albums("Albums"), Artists("Artists"), Songs("Songs"), Videos("Videos"),
+private enum class LibrarySection(val labelRes: Int) {
+    Pins(com.applemusicktv.R.string.lib_pins), Playlists(com.applemusicktv.R.string.lib_playlists), Albums(com.applemusicktv.R.string.lib_albums), Artists(com.applemusicktv.R.string.lib_artists), Songs(com.applemusicktv.R.string.lib_songs), Videos(com.applemusicktv.R.string.lib_videos),
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -71,10 +71,10 @@ fun LibraryScreen(
                 // If cached/previous data exists, keep showing it while refreshing
                 // so focus stays in the content and doesn't jump to the top bar.
                 state.isLoading && !hasAnyData -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                    CircularProgressIndicator(color = Color(0xFFFA233B))
+                    CircularProgressIndicator(color = Color(0xFF0091FF))
                 }
                 state.error != null -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                    Text("Error: ${state.error}", color = Color(0xFFFF3B30), fontSize = 14.sp)
+                    Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.error_fmt, state.error ?: ""), color = Color(0xFFFF3B30), fontSize = 14.sp)
                 }
                 else -> Column(Modifier.fillMaxSize()) {
                     SortBar(section, state.sort.field, state.sort.dir) { f, d ->
@@ -133,7 +133,7 @@ private fun SectionSidebar(selected: LibrarySection, onSelect: (LibrarySection) 
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
-            "Library",
+            androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.tab_library),
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
             color = Color.White,
@@ -144,8 +144,8 @@ private fun SectionSidebar(selected: LibrarySection, onSelect: (LibrarySection) 
             AmClickBox(
                 onClick = { onSelect(s) },
                 shape = RoundedCornerShape(12.dp),
-                containerColor = if (isSel) Color(0x33FA233B) else Color.Transparent,
-                focusedColor = if (isSel) Color(0x4DFA233B) else Color(0xFF232325),
+                containerColor = if (isSel) Color(0x330091FF) else Color.Transparent,
+                focusedColor = if (isSel) Color(0x4D0091FF) else Color(0xFF232325),
                 focusedScale = 1.03f,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -156,10 +156,10 @@ private fun SectionSidebar(selected: LibrarySection, onSelect: (LibrarySection) 
                 ) {
                     Box(
                         Modifier.width(3.dp).height(18.dp).clip(RoundedCornerShape(2.dp))
-                            .background(if (isSel) Color(0xFFFA233B) else Color.Transparent)
+                            .background(if (isSel) Color(0xFF0091FF) else Color.Transparent)
                     )
                     Text(
-                        text = s.label,
+                        text = androidx.compose.ui.res.stringResource(s.labelRes),
                         fontSize = 16.sp,
                         fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
                         color = if (isSel) Color.White else Color(0xFF9A9A9A),
@@ -179,12 +179,12 @@ private fun SortBar(
     onSort: (SortField, com.applemusicktv.ui.viewmodel.SortDir) -> Unit,
 ) {
     val fields = when (section) {
-        LibrarySection.Pins -> listOf(SortField.DEFAULT to "Pin Order")
-        LibrarySection.Playlists -> listOf(SortField.DEFAULT to "Playlist Order", SortField.NAME to "Name")
-        LibrarySection.Albums    -> listOf(SortField.DEFAULT to "Date Added", SortField.NAME to "Name", SortField.ARTIST to "Artist")
-        LibrarySection.Artists   -> listOf(SortField.DEFAULT to "Date Added", SortField.NAME to "Name")
-        LibrarySection.Songs     -> listOf(SortField.DEFAULT to "Date Added", SortField.NAME to "Title", SortField.ARTIST to "Artist")
-        LibrarySection.Videos    -> listOf(SortField.DEFAULT to "Date Added", SortField.NAME to "Title", SortField.ARTIST to "Artist")
+        LibrarySection.Pins -> listOf(SortField.DEFAULT to androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.sort_pin_order))
+        LibrarySection.Playlists -> listOf(SortField.DEFAULT to androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.sort_playlist_order), SortField.NAME to androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.sort_name))
+        LibrarySection.Albums    -> listOf(SortField.DEFAULT to androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.sort_date_added), SortField.NAME to androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.sort_name), SortField.ARTIST to androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.sort_artist))
+        LibrarySection.Artists   -> listOf(SortField.DEFAULT to androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.sort_date_added), SortField.NAME to androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.sort_name))
+        LibrarySection.Songs     -> listOf(SortField.DEFAULT to androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.sort_date_added), SortField.NAME to androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.sort_title), SortField.ARTIST to androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.sort_artist))
+        LibrarySection.Videos    -> listOf(SortField.DEFAULT to androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.sort_date_added), SortField.NAME to androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.sort_title), SortField.ARTIST to androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.sort_artist))
     }
     val curLabel = fields.firstOrNull { it.first == currentField }?.second ?: "Sort"
     val dirArrow = if (currentDir == com.applemusicktv.ui.viewmodel.SortDir.ASC) "↑" else "↓"
@@ -240,7 +240,7 @@ private fun SortDialog(
             modifier = Modifier.width(340.dp),
         ) {
             Column(Modifier.padding(vertical = 18.dp)) {
-                Text("Sort By", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.sort_by), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White,
                     modifier = Modifier.padding(start = 22.dp, bottom = 10.dp))
                 fields.forEachIndexed { i, (field, label) ->
                     SortRow(
@@ -251,8 +251,8 @@ private fun SortDialog(
                 }
                 Box(Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 22.dp)
                     .height(1.dp).background(Color(0xFF3A3A3C)))
-                SortRow("Ascending", currentDir == Asc) { onPick(currentField, Asc) }
-                SortRow("Descending", currentDir == Desc) { onPick(currentField, Desc) }
+                SortRow(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.sort_ascending), currentDir == Asc) { onPick(currentField, Asc) }
+                SortRow(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.sort_descending), currentDir == Desc) { onPick(currentField, Desc) }
             }
         }
         LaunchedEffect(Unit) { firstFocus.requestFocus() }
@@ -280,7 +280,7 @@ private fun SortRow(
             Text(label, fontSize = 14.sp, color = Color.White,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 modifier = Modifier.weight(1f))
-            if (selected) Text("✓", fontSize = 15.sp, color = Color(0xFFFA233B))
+            if (selected) Text("✓", fontSize = 15.sp, color = Color(0xFF0091FF))
         }
     }
 }
@@ -295,7 +295,7 @@ private fun PlaylistGrid(
     onTogglePin: (PlaylistDto) -> Unit,
 ) {
     if (playlists.isEmpty()) {
-        Box(Modifier.fillMaxSize(), Alignment.Center) { Text("No playlists", color = Color(0xFF555555)) }
+        Box(Modifier.fillMaxSize(), Alignment.Center) { Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.empty_playlists), color = Color(0xFF555555)) }
         return
     }
     LazyVerticalGrid(
@@ -377,7 +377,7 @@ private fun PlaylistCard(
                     onClick = onPlay,
                     shape  = RoundedCornerShape(50),
                     containerColor = Color(0xFF2A2A2A),
-                    focusedColor = Color(0xFFFA233B),
+                    focusedColor = Color(0xFF0091FF),
                     focusedScale = 1.1f,
                     modifier = Modifier.size(28.dp),
                 ) {
@@ -397,7 +397,7 @@ private fun AlbumGrid(
     playerVm: PlayerViewModel,
     onArtistClick: (String) -> Unit = {},
 ) {
-    if (albums.isEmpty()) { Box(Modifier.fillMaxSize(), Alignment.Center) { Text("No albums", color = Color(0xFF555555)) }; return }
+    if (albums.isEmpty()) { Box(Modifier.fillMaxSize(), Alignment.Center) { Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.empty_albums), color = Color(0xFF555555)) }; return }
     var menuAlbum by remember { mutableStateOf<Album?>(null) }
     LazyVerticalGrid(
         columns = GridCells.Fixed(4),
@@ -422,7 +422,7 @@ private fun AlbumGrid(
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun VideoGrid(videos: List<Song>, onClick: (Song) -> Unit) {
-    if (videos.isEmpty()) { Box(Modifier.fillMaxSize(), Alignment.Center) { Text("No music videos", color = Color(0xFF555555)) }; return }
+    if (videos.isEmpty()) { Box(Modifier.fillMaxSize(), Alignment.Center) { Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.empty_videos), color = Color(0xFF555555)) }; return }
     LazyVerticalGrid(
         columns = GridCells.Fixed(3),
         contentPadding = PaddingValues(start = 32.dp, end = 48.dp, top = 20.dp, bottom = 48.dp),
@@ -454,7 +454,7 @@ private fun ArtistList(
     isPinned: (Artist) -> Boolean = { false },
     onTogglePin: (Artist) -> Unit = {},
 ) {
-    if (artists.isEmpty()) { Box(Modifier.fillMaxSize(), Alignment.Center) { Text("No artists", color = Color(0xFF555555)) }; return }
+    if (artists.isEmpty()) { Box(Modifier.fillMaxSize(), Alignment.Center) { Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.empty_artists), color = Color(0xFF555555)) }; return }
     var menuArtist by remember { mutableStateOf<Artist?>(null) }
     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 32.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         items(artists, key = { it.id }) { artist ->
@@ -477,9 +477,9 @@ private fun ArtistList(
             onDismiss = { menuArtist = null },
             actions = listOf(
                 com.applemusicktv.ui.components.AmMenuAction(
-                    if (isPinned(a)) "Unpin" else "Pin", com.applemusicktv.ui.components.Glyph.PIN,
+                    androidx.compose.ui.res.stringResource(if (isPinned(a)) com.applemusicktv.R.string.action_unpin else com.applemusicktv.R.string.action_pin), com.applemusicktv.ui.components.Glyph.PIN,
                 ) { onTogglePin(a); menuArtist = null },
-                com.applemusicktv.ui.components.AmMenuAction("Open", com.applemusicktv.ui.components.Glyph.ARTIST) {
+                com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_open), com.applemusicktv.ui.components.Glyph.ARTIST) {
                     menuArtist = null; onArtistClick(a.id)
                 },
             ),
@@ -497,7 +497,7 @@ private fun SongList(
     isPinned: (String) -> Boolean = { false },
     onTogglePin: (Song) -> Unit = {},
 ) {
-    if (songs.isEmpty()) { Box(Modifier.fillMaxSize(), Alignment.Center) { Text("No songs", color = Color(0xFF555555)) }; return }
+    if (songs.isEmpty()) { Box(Modifier.fillMaxSize(), Alignment.Center) { Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.empty_songs), color = Color(0xFF555555)) }; return }
     var menuSong by remember { mutableStateOf<Song?>(null) }
     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 32.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         items(songs.size) { idx ->
@@ -566,17 +566,17 @@ private fun SongContextMenu(
         artworkUrl = song.artworkUrl?.let { song.artworkUrl(if (isVideo) 156 else 88) },
         isVideoArt = isVideo,
         onDismiss = onDismiss,
-        actions = buildList {
-            add(com.applemusicktv.ui.components.AmMenuAction("Play Next", com.applemusicktv.ui.components.Glyph.PLAY_NEXT, onClick = onPlayNext))
-            add(com.applemusicktv.ui.components.AmMenuAction("Add to Queue", com.applemusicktv.ui.components.Glyph.QUEUE_ADD, onClick = onAddToQueue))
-            if (onAddToLibrary  != null) add(com.applemusicktv.ui.components.AmMenuAction("Add to Library",  com.applemusicktv.ui.components.Glyph.PLUS, onClick = onAddToLibrary))
-            if (onAddToPlaylist != null) add(com.applemusicktv.ui.components.AmMenuAction("Add to Playlist", com.applemusicktv.ui.components.Glyph.ADD_TO, onClick = onAddToPlaylist))
-            if (onTogglePin != null) add(com.applemusicktv.ui.components.AmMenuAction(if (pinned) "Unpin" else "Pin", com.applemusicktv.ui.components.Glyph.PIN, onClick = onTogglePin))
-            if (!isVideo && onLove != null) add(com.applemusicktv.ui.components.AmMenuAction("Love", com.applemusicktv.ui.components.Glyph.STAR, onClick = onLove))
-            if (!isVideo && onDislike != null) add(com.applemusicktv.ui.components.AmMenuAction("Dislike", com.applemusicktv.ui.components.Glyph.CLOSE, onClick = onDislike))
-            if (onGoToArtist != null) add(com.applemusicktv.ui.components.AmMenuAction("Go to Artist", com.applemusicktv.ui.components.Glyph.ARTIST, onClick = onGoToArtist))
-            if (onGoToAlbum  != null) add(com.applemusicktv.ui.components.AmMenuAction("Go to Album",  com.applemusicktv.ui.components.Glyph.ALBUM, onClick = onGoToAlbum))
-        },
+        actions = listOfNotNull(
+            com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_play_next), com.applemusicktv.ui.components.Glyph.PLAY_NEXT, onClick = onPlayNext),
+            com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_add_to_queue), com.applemusicktv.ui.components.Glyph.QUEUE_ADD, onClick = onAddToQueue),
+            if (onAddToLibrary  != null) com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_add_to_library),  com.applemusicktv.ui.components.Glyph.PLUS, onClick = onAddToLibrary) else null,
+            if (onAddToPlaylist != null) com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_add_to_playlist), com.applemusicktv.ui.components.Glyph.ADD_TO, onClick = onAddToPlaylist) else null,
+            if (onTogglePin != null) com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(if (pinned) com.applemusicktv.R.string.action_unpin else com.applemusicktv.R.string.action_pin), com.applemusicktv.ui.components.Glyph.PIN, onClick = onTogglePin) else null,
+            if (!isVideo && onLove != null) com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_love), com.applemusicktv.ui.components.Glyph.STAR, onClick = onLove) else null,
+            if (!isVideo && onDislike != null) com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_dislike), com.applemusicktv.ui.components.Glyph.CLOSE, onClick = onDislike) else null,
+            if (onGoToArtist != null) com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_go_to_artist), com.applemusicktv.ui.components.Glyph.ARTIST, onClick = onGoToArtist) else null,
+            if (onGoToAlbum  != null) com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_go_to_album),  com.applemusicktv.ui.components.Glyph.ALBUM, onClick = onGoToAlbum) else null,
+        ),
     )
 }
 
@@ -612,7 +612,7 @@ private fun PinsSection(
     if (pins.isEmpty()) {
         Box(Modifier.fillMaxSize(), Alignment.Center) {
             Text(
-                "No pins yet — hold a playlist, or use Pin in any song/album/artist menu",
+                androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.empty_pins),
                 color = Color(0xFF666666), fontSize = 14.sp,
             )
         }
@@ -639,7 +639,7 @@ private fun PinsSection(
                 ?: liveArtist?.artworkUrl(200) ?: liveSong?.artworkUrl(300)
                 ?: pin.artworkUrl?.replace("{w}", "300")?.replace("{h}", "300")?.replace("{f}", "jpg")
             val typeLabel = when (pin.type) {
-                "playlist" -> "Playlist"; "album" -> "Album"; "artist" -> "Artist"; else -> "Song"
+                "playlist" -> androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.type_playlist); "album" -> androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.type_album); "artist" -> androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.type_artist); else -> androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.type_song)
             }
             AmClickBox(
                 onClick = {
@@ -692,8 +692,8 @@ private fun PinsSection(
 private fun NoMutPlaceholder() {
     Box(Modifier.fillMaxSize(), Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("No Music User Token", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text("Open Dev tab → use web server on phone to add token", color = Color(0xFF666666), fontSize = 13.sp)
+            Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.no_mut_title), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.no_mut_hint), color = Color(0xFF666666), fontSize = 13.sp)
         }
     }
 }
@@ -702,7 +702,7 @@ private fun NoMutPlaceholder() {
 @Composable
 private fun SidebarItem(label: String, isSelected: Boolean, onClick: () -> Unit) {
     val bg     by animateColorAsState(if (isSelected) Color(0xFF1A1A1A) else Color.Transparent, tween(150))
-    val accent by animateColorAsState(if (isSelected) Color(0xFFFA233B) else Color.Transparent, tween(150))
+    val accent by animateColorAsState(if (isSelected) Color(0xFF0091FF) else Color.Transparent, tween(150))
     val text   by animateColorAsState(if (isSelected) Color.White else Color(0xFF999999), tween(150))
     AmClickBox(onClick = onClick, modifier = Modifier.fillMaxWidth().padding(end = 12.dp),
         shape = RoundedCornerShape(topEnd = 6.dp, bottomEnd = 6.dp),
@@ -731,16 +731,16 @@ private fun PlaylistPickerDialog(
                 .clip(RoundedCornerShape(16.dp)).background(Color(0xFF1C1C1E)).padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Text("Add to Playlist", fontSize = 15.sp, color = Color.White, fontWeight = FontWeight.SemiBold,
+            Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_add_to_playlist), fontSize = 15.sp, color = Color.White, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp))
             Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF2A2A2A)))
             Spacer(Modifier.height(4.dp))
             val pls = playlists
             when {
                 pls == null -> Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) {
-                    androidx.compose.material3.CircularProgressIndicator(color = Color(0xFFFA233B))
+                    androidx.compose.material3.CircularProgressIndicator(color = Color(0xFF0091FF))
                 }
-                pls.isEmpty() -> Text("No editable playlists", color = Color(0xFF888888), fontSize = 13.sp,
+                pls.isEmpty() -> Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.no_editable_playlists), color = Color(0xFF888888), fontSize = 13.sp,
                     modifier = Modifier.padding(16.dp))
                 else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     items(pls.size) { i ->

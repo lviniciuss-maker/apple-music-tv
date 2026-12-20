@@ -31,9 +31,24 @@ object DirectNetworkModule {
             // Bearer is fetched lazily and cached inside AppleDirectClient.
             val bearer = runBlocking { appleClient.getBearer() }
             val mut = mutPrefs.getMUT()
-            val req = chain.request().newBuilder()
+            val apiLang = com.applemusicktv.util.AppLocale.appleApiLang()
+            val origReq = chain.request()
+            val origUrl = origReq.url
+            val shouldLocalize = origReq.method.equals("GET", ignoreCase = true) &&
+                origUrl.host.contains("music.apple.com") &&
+                (origUrl.queryParameter("l") != null ||
+                    origUrl.encodedPath.startsWith("/v1/catalog/") ||
+                    origUrl.encodedPath.startsWith("/v1/editorial/") ||
+                    origUrl.encodedPath.startsWith("/v1/me/recommendations") ||
+                    origUrl.encodedPath.startsWith("/v1/me/recent/played"))
+            val localizedUrl = if (shouldLocalize) {
+                origUrl.newBuilder().setQueryParameter("l", apiLang).build()
+            } else origUrl
+            val req = origReq.newBuilder()
+                .url(localizedUrl)
                 .addHeader("Authorization", "Bearer $bearer")
                 .apply { if (mut.isNotEmpty()) addHeader("Media-User-Token", mut) }
+                .addHeader("Accept-Language", apiLang)
                 .addHeader("Origin", "https://music.apple.com")
                 .addHeader("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15")
                 .build()

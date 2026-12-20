@@ -32,7 +32,7 @@ class DirectBrowseSource @Inject constructor(
         val ea = attrs["editorialArtwork"] as? Map<*, *>
         return AlbumDto(
             id = item["id"] as? String ?: return null,
-            title = (attrs["name"] ?: "Unknown") as? String ?: "Unknown",
+            title = (attrs["name"] ?: com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.state_unknown)) as? String ?: com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.state_unknown),
             artistName = (attrs["artistName"] ?: attrs["curatorName"] ?: "") as? String ?: "",
             artworkUrl = url,
             type = item["type"] as? String ?: "albums",
@@ -69,7 +69,7 @@ class DirectBrowseSource @Inject constructor(
         val cover = ((ea?.get("subscriptionCover") ?: ea?.get("brandLogo") ?: attrs["artwork"]) as? Map<*, *>)?.get("url") as? String
         val url = art(cover) ?: return null
         val isApple = item["type"] == "apple-curators"
-        val name = ((attrs["name"] ?: "Unknown") as? String ?: "Unknown")
+        val name = ((attrs["name"] ?: com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.state_unknown)) as? String ?: com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.state_unknown))
             .replace(Regex("^Apple Music (?=\\S)"), "").replace(Regex("^Apple (?=\\S)"), "")
         return AlbumDto(
             id = (if (isApple) "ac-" else "c-") + (item["id"] as? String ?: return null),
@@ -128,7 +128,7 @@ class DirectBrowseSource @Inject constructor(
                     val r = rec as? Map<*, *> ?: continue
                     val attrs = r["attributes"] as? Map<*, *> ?: emptyMap<String, Any>()
                     val title = ((attrs["title"] as? Map<*, *>)?.get("stringForDisplay") as? String)
-                        ?: (attrs["title"] as? String) ?: "For You"
+                        ?: (attrs["title"] as? String) ?: com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.shelf_for_you)
                     val kind = attrs["kind"] as? String
                     val contents = ((r["relationships"] as? Map<*, *>)?.get("contents") as? Map<*, *>)?.get("data")
                     val items = (contents as? List<*>).orEmpty()
@@ -138,7 +138,7 @@ class DirectBrowseSource @Inject constructor(
                         // ONLY the "Playlists Made for You" shelf animates (Get Up!/Chill/Your
                         // Essentials…). Apple ships motion art for lots of things, but animating every
                         // row would be noise — and each card costs an extra request + a video decoder.
-                        val withMotion = if (title.startsWith("Playlists Made for You", ignoreCase = true))
+                        val withMotion = if (isMadeForYouTitle(title))
                             items.map { it.copy(motionUrl = motionForPlaylist(it.id)) } else items
                         sections += title to withMotion
                         kinds[title] = kind
@@ -146,7 +146,7 @@ class DirectBrowseSource @Inject constructor(
                 }
                 // "Top Picks for You" hero — rebuilt from the lead item of each personalized
                 // artist/station recommendation (captioned by its row title), exactly like home.ts.
-                fun isMade(t: String) = t.startsWith("Playlists Made for You", ignoreCase = true)
+                fun isMade(t: String) = isMadeForYouTitle(t)
                 val pseen = HashSet<String>()
                 val topPicks = ArrayList<AlbumDto>()
                 for ((title, items) in sections) {
@@ -155,7 +155,7 @@ class DirectBrowseSource @Inject constructor(
                     topPicks += lead.copy(title = title)
                     if (topPicks.size >= 10) break
                 }
-                if (topPicks.size >= 3) sections.add(0, "Top Picks for You" to topPicks)
+                if (topPicks.size >= 3) sections.add(0, com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.shelf_top_picks) to topPicks)
                 android.util.Log.i("AMHome", "recommendation sections=${sections.size} picks=${topPicks.size}")
             }.onFailure { android.util.Log.w("AMHome", "recommendations failed: ${it.message}") }
 
@@ -165,7 +165,7 @@ class DirectBrowseSource @Inject constructor(
             // songs via songCard (type "songs" — HomeScreen routes those to playSong).
             // Stations skipped. Skipped entirely if the recommendations feed already emitted
             // a "Recently Played" shelf, so Home never shows it twice. Mirrors home.ts.
-            if (sections.none { it.first.equals("Recently Played", ignoreCase = true) }) {
+            if (sections.none { isRecentlyPlayedTitle(it.first) }) {
                 runCatching {
                     val raw = api.recentPlayed(limit = 20)
                     val items = ((raw["data"] as? List<*>).orEmpty())
@@ -177,7 +177,7 @@ class DirectBrowseSource @Inject constructor(
                                 else -> null
                             }
                         }
-                    if (items.isNotEmpty()) sections += "Recently Played" to items
+                    if (items.isNotEmpty()) sections += com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.shelf_recently_played) to items
                 }.onFailure { android.util.Log.w("AMHome", "recently-played failed: ${it.message}") }
             }
         }
@@ -186,7 +186,7 @@ class DirectBrowseSource @Inject constructor(
         // shows under the personalized feed. Cards carry the CategoryScreen id prefix ("ac-"/"c-")
         // so tapping one opens that category page, exactly like the Search "Categories" row.
         runCatching {
-            direct.getCategories().firstOrNull { it.title.startsWith("Moods", ignoreCase = true) }
+            direct.getCategories().firstOrNull { it.title.startsWith("Moods", ignoreCase = true) || it.title.startsWith("Climas", ignoreCase = true) || it.title.equals(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.cat_moods), ignoreCase = true) }
                 ?.let { sec ->
                     val items = sec.items.mapNotNull { cur ->
                         val art = cur.artworkUrl ?: return@mapNotNull null
@@ -197,7 +197,7 @@ class DirectBrowseSource @Inject constructor(
                             releaseDate = null, trackCount = 0,
                         )
                     }
-                    if (items.isNotEmpty()) sections += "Find Your Mood" to items
+                    if (items.isNotEmpty()) sections += com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.shelf_find_your_mood) to items
                 }
         }.onFailure { android.util.Log.w("AMHome", "moods failed: ${it.message}") }
 
@@ -211,12 +211,24 @@ class DirectBrowseSource @Inject constructor(
 
     /** Apple puts "Playlists Made for You" near the top; the user wants it lower. Pull any such
      *  shelf down to ~4th position so the fresher personalized rows lead. */
+    private fun isMadeForYouTitle(t: String): Boolean =
+        t.startsWith("Playlists Made for You", ignoreCase = true) ||
+            t.startsWith("Playlists feitas para você", ignoreCase = true) ||
+            t.startsWith("Feito para você", ignoreCase = true) ||
+            t.startsWith("Feitas para você", ignoreCase = true)
+
+    private fun isRecentlyPlayedTitle(t: String): Boolean =
+        t.equals("Recently Played", ignoreCase = true) ||
+            t.equals("Tocados recentemente", ignoreCase = true) ||
+            t.equals("Reproduzidos recentemente", ignoreCase = true) ||
+            t.equals(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.shelf_recently_played), ignoreCase = true)
+
     private fun demoteMadeForYou(
         sections: List<Pair<String, List<AlbumDto>>>,
     ): List<Pair<String, List<AlbumDto>>> {
-        val made = sections.filter { it.first.startsWith("Playlists Made for You", ignoreCase = true) }
+        val made = sections.filter { isMadeForYouTitle(it.first) }
         if (made.isEmpty()) return sections
-        val rest = sections.filterNot { it.first.startsWith("Playlists Made for You", ignoreCase = true) }.toMutableList()
+        val rest = sections.filterNot { isMadeForYouTitle(it.first) }.toMutableList()
         val at = minOf(3, rest.size)
         rest.addAll(at, made)
         return rest
@@ -239,7 +251,7 @@ class DirectBrowseSource @Inject constructor(
         val url = art((attrs["artwork"] as? Map<*, *>)?.get("url") as? String) ?: return null
         return AlbumDto(
             id = m["id"] as? String ?: return null,
-            title = (attrs["name"] ?: "Unknown") as? String ?: "Unknown",
+            title = (attrs["name"] ?: com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.state_unknown)) as? String ?: com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.state_unknown),
             artistName = (attrs["artistName"] ?: "") as? String ?: "",
             artworkUrl = url,
             type = "songs",
@@ -257,7 +269,7 @@ class DirectBrowseSource @Inject constructor(
         return com.applemusicktv.data.network.SongDto(
             id = m["id"] as? String ?: return null,
             type = "music-videos",
-            title = (attrs["name"] ?: "Unknown") as? String ?: "Unknown",
+            title = (attrs["name"] ?: com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.state_unknown)) as? String ?: com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.state_unknown),
             artistName = (attrs["artistName"] ?: "") as? String ?: "",
             artistId = relId("artists"),
             albumId = relId("albums"),
@@ -343,12 +355,12 @@ class DirectBrowseSource @Inject constructor(
                 featured += obj
             }
             if (featured.size >= 2)
-                sections.add(0, com.applemusicktv.data.network.HomeSection("New", featured, style = "spotlight"))
+                sections.add(0, com.applemusicktv.data.network.HomeSection(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.tab_browse), featured, style = "spotlight"))
         }
         // Fallback: charts, so the tab is never blank if the editorial page fails.
         if (sections.isEmpty()) {
             runCatching { chart(api.charts(sf, types = "songs", limit = 20), "songs")?.let { sections += com.applemusicktv.data.network.HomeSection(it.first, it.second) } }
-            runCatching { chart(api.charts(sf, types = "albums", limit = 20), "albums")?.let { sections += com.applemusicktv.data.network.HomeSection("New Releases", it.second) } }
+            runCatching { chart(api.charts(sf, types = "albums", limit = 20), "albums")?.let { sections += com.applemusicktv.data.network.HomeSection(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.shelf_new_releases), it.second) } }
             runCatching { chart(api.charts(sf, types = "playlists", limit = 20), "playlists")?.let { sections += com.applemusicktv.data.network.HomeSection(it.first, it.second) } }
         }
         return sections
@@ -363,8 +375,8 @@ class DirectBrowseSource @Inject constructor(
             val results = raw["results"] as? Map<*, *>
             val pl = listOfItems(((results?.get("playlists") as? List<*>)?.firstOrNull() as? Map<*, *>)?.get("data"))
             val al = listOfItems(((results?.get("albums") as? List<*>)?.firstOrNull() as? Map<*, *>)?.get("data"))
-            if (pl.isNotEmpty()) sections += "Top Playlists" to pl
-            if (al.isNotEmpty()) sections += "Top Albums" to al
+            if (pl.isNotEmpty()) sections += com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.shelf_top_playlists) to pl
+            if (al.isNotEmpty()) sections += com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.shelf_top_albums) to al
         }
         return sections
     }

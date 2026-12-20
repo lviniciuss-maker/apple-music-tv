@@ -113,6 +113,11 @@ fun AppShell(modifier: Modifier = Modifier) {
             android.widget.Toast.makeText(appContext, msg, android.widget.Toast.LENGTH_LONG).show()
         }
     }
+    LaunchedEffect(Unit) {
+        playerVm.openNowPlaying.collect {
+            navVm.navigateToNowPlaying()
+        }
+    }
 
     val currentEntry by navController.currentBackStackEntryAsState()
     val currentRoute = currentEntry?.destination?.route
@@ -522,7 +527,7 @@ fun AppShell(modifier: Modifier = Modifier) {
                     .padding(horizontal = 16.dp, vertical = 10.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                    androidx.compose.material3.Text("Token expired — re-enter at :8080", color = androidx.compose.ui.graphics.Color.White, fontSize = 13.sp)
+                    androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.banner_token_expired), color = androidx.compose.ui.graphics.Color.White, fontSize = 13.sp)
                     com.applemusicktv.ui.components.AmClickBox(
                         onClick = { playerVm.dismissMutExpired() },
                         shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
@@ -544,7 +549,7 @@ fun AppShell(modifier: Modifier = Modifier) {
                     .padding(horizontal = 14.dp, vertical = 6.dp),
             ) {
                 androidx.compose.material3.Text(
-                    "PLAYING PREVIEWS — set token at :8080",
+                    androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.banner_playing_previews),
                     color = androidx.compose.ui.graphics.Color.White,
                     fontSize = 11.sp,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
@@ -816,7 +821,7 @@ fun AppShell(modifier: Modifier = Modifier) {
                         // Warn here (tab-open only) — NOT on Back, where the hint makes no sense.
                         if (isOnNowPlaying && videoActive && tab != TopNavTab.NowPlaying) {
                             android.widget.Toast.makeText(
-                                appContext, "Press Back to return to the previous screen",
+                                appContext, com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_press_back_previous),
                                 android.widget.Toast.LENGTH_SHORT
                             ).show()
                         }

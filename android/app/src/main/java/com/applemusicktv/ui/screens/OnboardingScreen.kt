@@ -139,11 +139,11 @@ fun OnboardingScreen(vm: OnboardingViewModel, onDone: () -> Unit, modifier: Modi
             Spacer(Modifier.height(16.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (s.step > 1) OnbButton("Back", onClick = vm::back)
+                if (s.step > 1) OnbButton(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_back), onClick = vm::back)
                 when (s.step) {
-                    1 -> OnbButton(if (s.hasMut) "Continue" else "Skip — preview only", primary = s.hasMut, modifier = Modifier.focusRequester(primaryFocus), onClick = vm::next)
-                    2, 3 -> OnbButton("Continue", primary = true, modifier = Modifier.focusRequester(primaryFocus), onClick = vm::next)
-                    else -> OnbButton(if (tipsSeenAll) "Start listening" else "See all tips first", primary = tipsSeenAll, enabled = tipsSeenAll, modifier = Modifier.focusRequester(primaryFocus)) { dismissKeyboard(); vm.finish(); onDone() }
+                    1 -> OnbButton(androidx.compose.ui.res.stringResource(if (s.hasMut) com.applemusicktv.R.string.action_continue else com.applemusicktv.R.string.onb_skip_preview), primary = s.hasMut, modifier = Modifier.focusRequester(primaryFocus), onClick = vm::next)
+                    2, 3 -> OnbButton(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_continue), primary = true, modifier = Modifier.focusRequester(primaryFocus), onClick = vm::next)
+                    else -> OnbButton(androidx.compose.ui.res.stringResource(if (tipsSeenAll) com.applemusicktv.R.string.onb_start_listening else com.applemusicktv.R.string.onb_see_all_tips), primary = tipsSeenAll, enabled = tipsSeenAll, modifier = Modifier.focusRequester(primaryFocus)) { dismissKeyboard(); vm.finish(); onDone() }
                 }
             }
         }
@@ -153,7 +153,7 @@ fun OnboardingScreen(vm: OnboardingViewModel, onDone: () -> Unit, modifier: Modi
 @Composable
 @OptIn(ExperimentalTvMaterial3Api::class)
 private fun StepAccount(vm: OnboardingViewModel, s: com.applemusicktv.ui.viewmodel.OnboardingState, narrow: Boolean = false) {
-    StepHeader("Sign in", "Scan with your phone — it gets two ways to connect and nothing needs typing on this TV.")
+    StepHeader(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_signin_title), androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_signin_sub))
 
     val ctx = androidx.compose.ui.platform.LocalContext.current
 
@@ -170,52 +170,47 @@ private fun StepAccount(vm: OnboardingViewModel, s: com.applemusicktv.ui.viewmod
     // instead of a Row (a Row clipped the text off the right edge on a narrow screen).
     val textContent: @Composable () -> Unit = {
         Column {
-            Text("On your phone, scan this or open:", fontSize = 14.sp, color = Color(0xFF999999))
+            Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_scan_or_open), fontSize = 14.sp, color = Color(0xFF999999))
             Spacer(Modifier.height(8.dp))
             Text(
-                s.phoneUrl.ifEmpty { "starting web server…" },
+                s.phoneUrl.ifEmpty { androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_starting_server) },
                 fontSize = 28.sp, fontWeight = FontWeight.Bold,
                 color = Color.White, fontFamily = FontFamily.Monospace,
             )
             Spacer(Modifier.height(18.dp))
             Text(
-                "On that page, pick one:\n" +
-                    "1. Paste a Music-User-Token (from the AM MUT Extractor app), or\n" +
-                    "2. Type your Apple ID on the phone — Apple’s sign-in opens right here on the TV and fills in as you type, and the TV grabs the token itself.",
+                androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_pick_one),
                 fontSize = 14.sp, color = Color(0xFF888888), lineHeight = 19.sp,
             )
             Spacer(Modifier.height(6.dp))
             Text(
                 when {
-                    s.hasMut && s.tokenPresetOnEntry -> "You already have a token saved. Paste a new one to replace it, or just press Continue."
-                    s.hasMut -> "Token received."
-                    else -> "Waiting for your phone…"
+                    s.hasMut && s.tokenPresetOnEntry -> androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_token_preset)
+                    s.hasMut -> androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_token_received)
+                    else -> androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_waiting_phone)
                 },
                 fontSize = 14.sp,
                 color = if (s.hasMut) Color(0xFF6BCB77) else Color(0xFF666666),
             )
             Spacer(Modifier.height(18.dp))
-            Text("Without a token you get 30-second previews only.", fontSize = 12.sp, color = Color(0xFF555555))
+            Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_preview_note), fontSize = 12.sp, color = Color(0xFF555555))
             Spacer(Modifier.height(16.dp))
             // On-TV WebView sign-in: works best with a touchscreen or a cursor remote. On a plain
             // D-pad remote the Apple Music login fields are hard/impossible to fill — the phone token
             // method above is the reliable path. We warn first, then open the in-app WebView.
-            OnbButton("Sign in on this TV instead", onClick = { showSignInWarn = true })
+            OnbButton(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_signin_on_tv), onClick = { showSignInWarn = true })
             if (showSignInWarn) {
                 androidx.compose.ui.window.Dialog(onDismissRequest = { showSignInWarn = false }) {
                     Column(
                         Modifier.width(420.dp).background(Color(0xFF1C1C1E), RoundedCornerShape(14.dp)).padding(24.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Text("Sign in on this device?", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                        Text("This opens the Apple Music login in the app. Easiest on a plain D-pad remote: " +
-                            "open ${s.phoneUrl} on your phone and pick “type my Apple ID here” — this login " +
-                            "opens on the TV and fills as you type on the phone. Typing here directly works " +
-                            "best with a touchscreen or a cursor.",
+                        Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_signin_warn_title), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_signin_warn_body_fmt, s.phoneUrl),
                             fontSize = 13.sp, color = Color(0xFF999999), lineHeight = 18.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            OnbButton("Cancel", onClick = { showSignInWarn = false })
-                            OnbButton("Continue", onClick = { showSignInWarn = false; showSignIn = true })
+                            OnbButton(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_cancel), onClick = { showSignInWarn = false })
+                            OnbButton(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_continue), onClick = { showSignInWarn = false; showSignIn = true })
                         }
                     }
                 }
@@ -284,18 +279,18 @@ private fun StepAccount(vm: OnboardingViewModel, s: com.applemusicktv.ui.viewmod
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun StepRemote(vm: OnboardingViewModel, s: com.applemusicktv.ui.viewmodel.OnboardingState, detectedFire: Boolean) {
-    val detectedLabel = if (detectedFire) "Fire TV" else "Google TV / other"
-    StepHeader("Your remote", "Detected: $detectedLabel. Change it only if that's wrong.")
+    val detectedLabel = if (detectedFire) "Fire TV" else androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_remote_other)
+    StepHeader(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_remote_title), androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_remote_sub_fmt, detectedLabel))
 
     Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         RemoteOption(
-            "Fire TV remote", "Menu button opens the queue and lyrics.",
+            androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_remote_fire_title), androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_remote_fire_body),
             selected = s.remoteChoice == OnboardingPreferences.REMOTE_FIRE ||
                 (s.remoteChoice == OnboardingPreferences.REMOTE_AUTO && detectedFire),
         ) { vm.setRemote(OnboardingPreferences.REMOTE_FIRE) }
 
         RemoteOption(
-            "Google TV / other remote", "No Menu button — an on-screen list button is shown instead.",
+            androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_remote_google_title), androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_remote_google_body),
             selected = s.remoteChoice == OnboardingPreferences.REMOTE_GOOGLE ||
                 (s.remoteChoice == OnboardingPreferences.REMOTE_AUTO && !detectedFire),
         ) { vm.setRemote(OnboardingPreferences.REMOTE_GOOGLE) }
@@ -305,7 +300,7 @@ private fun StepRemote(vm: OnboardingViewModel, s: com.applemusicktv.ui.viewmode
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun StepPreferences(vm: OnboardingViewModel, s: com.applemusicktv.ui.viewmodel.OnboardingState) {
-    StepHeader("Crossfade", "How long tracks overlap. Songs from the same album hand off with no fade regardless.")
+    StepHeader(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_crossfade), androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_crossfade_sub))
 
     Row(
         Modifier.padding(top = 24.dp),
@@ -322,7 +317,7 @@ private fun StepPreferences(vm: OnboardingViewModel, s: com.applemusicktv.ui.vie
     }
     Spacer(Modifier.height(16.dp))
     Text(
-        "Changeable any time from the ··· menu, or from the phone page you just used.",
+        androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_crossfade_note),
         fontSize = 13.sp, color = Color(0xFF666666),
     )
 }
@@ -341,34 +336,21 @@ private data class TipCard(val mock: TipMock, val title: String, val body: Strin
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun StepTips(onScreenToggle: Boolean, nextFocus: FocusRequester, onSeenAll: () -> Unit) {
-    val cards = remember(onScreenToggle) {
+    val t1t = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_tip1_title); val t1b = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_tip1_body)
+    val t2t = androidx.compose.ui.res.stringResource(if (onScreenToggle) com.applemusicktv.R.string.onb_tip2_title_btn else com.applemusicktv.R.string.onb_tip2_title_menu)
+    val t2b = androidx.compose.ui.res.stringResource(if (onScreenToggle) com.applemusicktv.R.string.onb_tip2_body_btn else com.applemusicktv.R.string.onb_tip2_body_menu)
+    val t3t = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_tip3_title); val t3b = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_tip3_body)
+    val t4t = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_tip4_title); val t4b = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_tip4_body)
+    val t5t = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_tip5_title); val t5b = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_tip5_body)
+    val t6t = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_tip6_title); val t6b = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_tip6_body)
+    val cards = remember(onScreenToggle, t1t) {
         listOf(
-            TipCard(
-                TipMock.LONG_PRESS, "Hold OK for more options",
-                "On any song, album or playlist, keep OK pressed for a second. A menu opens — play next, add to queue, go to the artist. This is the big one; nothing on screen tells you it's there.",
-            ),
-            TipCard(
-                TipMock.LYRICS,
-                if (onScreenToggle) "The three-lines button shows the words" else "The Menu button shows the words",
-                if (onScreenToggle) "It sits next to play and skip. Press it to swap between synced lyrics and what's coming up next."
-                else "The button with three lines on your remote. Press it to swap between synced lyrics and what's coming up next.",
-            ),
-            TipCard(
-                TipMock.SCRUB, "Jump around inside a song",
-                "Press down until the thin bar lights up. Left and right move 10 seconds at a time, OK jumps to that spot.",
-            ),
-            TipCard(
-                TipMock.DOTS_MENU, "The ··· button is your settings",
-                "Sleep timer, shuffle, repeat, Full-Screen Lyrics, the ambient screensaver, Picture-in-Picture — all live here.",
-            ),
-            TipCard(
-                TipMock.PROJECTOR, "Projector mode — let the room breathe",
-                "An ambient mode: the lights go down to black and the album's own colours drift across the whole TV. No controls, no clutter — just the music, made a little bigger. Turn it on from the ··· menu and let it play.",
-            ),
-            TipCard(
-                TipMock.MUSIC_VIDEO, "Music videos, full-screen",
-                "Playlists and artist pages that carry videos play them full-screen, capped at 1080p and streamed as you watch — never fully downloaded. Look for the red MV tag, and use the ⧉ button to pop it into a corner while you browse.",
-            ),
+            TipCard(TipMock.LONG_PRESS, t1t, t1b),
+            TipCard(TipMock.LYRICS, t2t, t2b),
+            TipCard(TipMock.SCRUB, t3t, t3b),
+            TipCard(TipMock.DOTS_MENU, t4t, t4b),
+            TipCard(TipMock.PROJECTOR, t5t, t5b),
+            TipCard(TipMock.MUSIC_VIDEO, t6t, t6b),
         )
     }
 
@@ -395,7 +377,7 @@ private fun StepTips(onScreenToggle: Boolean, nextFocus: FocusRequester, onSeenA
             label = "tipPulseA",
         )
 
-    StepHeader("How to use it", "A few things you won't find on your own.")
+    StepHeader(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_tips_title), androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_tips_sub))
 
     Row(Modifier.padding(top = 20.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         // The mock frame — cross-fades between features.
@@ -450,7 +432,7 @@ private fun StepTips(onScreenToggle: Boolean, nextFocus: FocusRequester, onSeenA
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                if (maxSeen >= cards.lastIndex) "All caught up — press down to start." else "Use ‹ › to see the rest.",
+                androidx.compose.ui.res.stringResource(if (maxSeen >= cards.lastIndex) com.applemusicktv.R.string.onb_tips_done else com.applemusicktv.R.string.onb_tips_more),
                 fontSize = 12.sp, color = Color(0xFF666666),
             )
         }
@@ -460,7 +442,7 @@ private fun StepTips(onScreenToggle: Boolean, nextFocus: FocusRequester, onSeenA
 @Composable
 private fun TipNavButton(label: String, enabled: Boolean, focusRequester: FocusRequester? = null, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val bg = when { !enabled -> Color(0xFF141414); focused -> Color(0xFFFA233B); else -> Color(0xFF1C1C1E) }
+    val bg = when { !enabled -> Color(0xFF141414); focused -> Color(0xFF0091FF); else -> Color(0xFF1C1C1E) }
     Box(
         (if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged { focused = it.isFocused }
@@ -508,7 +490,7 @@ private fun TipMockContent(mock: TipMock, pulse: Float) {
 private fun MockProjector(pulse: Float) {
     androidx.compose.foundation.Canvas(Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)).background(Color.Black)) {
         val blobs = listOf(
-            Triple(0.30f, 0.35f, Color(0xFFFA233B)),
+            Triple(0.30f, 0.35f, Color(0xFF0091FF)),
             Triple(0.72f, 0.42f, Color(0xFF6E8BFF)),
             Triple(0.50f, 0.74f, Color(0xFF00C2A8)),
         )
@@ -542,7 +524,7 @@ private fun MockMusicVideo(pulse: Float) {
                 drawPath(p, Color.White.copy(alpha = a))
             }
         }
-        Box(Modifier.align(Alignment.TopStart).padding(18.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFFA233B)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+        Box(Modifier.align(Alignment.TopStart).padding(18.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF0091FF)).padding(horizontal = 6.dp, vertical = 2.dp)) {
             Text("MV", fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.Bold)
         }
     }
@@ -566,7 +548,7 @@ private fun MockLongPress(pulse: Float) {
                 .padding(vertical = 6.dp, horizontal = 4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            listOf("Play Next", "Add to Queue", "Go to Artist").forEachIndexed { i, t ->
+            listOf(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_play_next), androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_add_to_queue), androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_go_to_artist)).forEachIndexed { i, t ->
                 Text(
                     t, fontSize = 10.sp, color = if (i == 0) Color.White else Color(0xFFAAAAAA),
                     modifier = Modifier
@@ -583,7 +565,7 @@ private fun MockRow(highlighted: Boolean, pulse: Float) {
     Row(
         Modifier.fillMaxWidth()
             .background(
-                if (highlighted) Color(0xFFFA233B).copy(alpha = 0.14f + 0.18f * pulse) else Color(0xFF1C1C20),
+                if (highlighted) Color(0xFF0091FF).copy(alpha = 0.14f + 0.18f * pulse) else Color(0xFF1C1C20),
                 RoundedCornerShape(7.dp),
             )
             .padding(7.dp),
@@ -618,7 +600,7 @@ private fun MockLyrics(pulse: Float) {
             // The lines/queue toggle — glowing.
             Box(
                 Modifier.size(22.dp)
-                    .background(Color(0xFFFA233B).copy(alpha = 0.25f + 0.35f * pulse), RoundedCornerShape(6.dp)),
+                    .background(Color(0xFF0091FF).copy(alpha = 0.25f + 0.35f * pulse), RoundedCornerShape(6.dp)),
                 Alignment.Center,
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -644,7 +626,7 @@ private fun MockScrub(pulse: Float) {
             Box(
                 Modifier.align(Alignment.CenterStart).padding(start = 150.dp)
                     .size(16.dp)
-                    .background(Color(0xFFFA233B).copy(alpha = 0.55f + 0.45f * pulse), RoundedCornerShape(50)),
+                    .background(Color(0xFF0091FF).copy(alpha = 0.55f + 0.45f * pulse), RoundedCornerShape(50)),
             )
         }
         Spacer(Modifier.height(12.dp))
@@ -664,11 +646,11 @@ private fun MockDotsMenu(pulse: Float) {
         Text("···", fontSize = 16.sp, color = Color.White, fontWeight = FontWeight.Bold,
             modifier = Modifier.align(Alignment.CenterHorizontally))
         Spacer(Modifier.height(2.dp))
-        listOf("Sleep Timer", "Shuffle", "Repeat", "Full-Screen Lyrics").forEachIndexed { i, t ->
+        listOf(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.np_end_of_song), androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_shuffle), androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.np_translate_lyrics), androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.np_fullscreen_lyrics)).forEachIndexed { i, t ->
             Row(
                 Modifier.fillMaxWidth()
                     .background(
-                        if (i == 0) Color(0xFFFA233B).copy(alpha = 0.14f + 0.16f * pulse) else Color(0xFF1C1C20),
+                        if (i == 0) Color(0xFF0091FF).copy(alpha = 0.14f + 0.16f * pulse) else Color(0xFF1C1C20),
                         RoundedCornerShape(6.dp),
                     )
                     .padding(horizontal = 10.dp, vertical = 7.dp),
@@ -694,7 +676,7 @@ private fun MockLoading(pulse: Float) {
                     style = androidx.compose.ui.graphics.drawscope.Stroke(width = 5f),
                 )
                 drawArc(
-                    color = Color(0xFFFA233B),
+                    color = Color(0xFF0091FF),
                     startAngle = -90f, sweepAngle = 90f + 200f * pulse, useCenter = false,
                     style = androidx.compose.ui.graphics.drawscope.Stroke(
                         width = 5f, cap = androidx.compose.ui.graphics.StrokeCap.Round,
@@ -703,7 +685,7 @@ private fun MockLoading(pulse: Float) {
             }
             MockCircle(50.dp, Color.White)
         }
-        Text("15–20s first time", fontSize = 11.sp, color = Color(0xFF888888),
+        Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_mock_first_time), fontSize = 11.sp, color = Color(0xFF888888),
             modifier = Modifier.align(Alignment.BottomCenter))
     }
 }
@@ -723,7 +705,7 @@ private fun ProgressDots(current: Int, total: Int) {
             val done = i < current
             val width by androidx.compose.animation.core.animateDpAsState(if (active) 26.dp else 8.dp, androidx.compose.animation.core.tween(300), label = "dotW")
             val color by androidx.compose.animation.animateColorAsState(
-                when { active -> Color(0xFFFA233B); done -> Color(0xFF9A9A9A); else -> Color(0xFF333333) },
+                when { active -> Color(0xFF0091FF); done -> Color(0xFF9A9A9A); else -> Color(0xFF333333) },
                 androidx.compose.animation.core.tween(300), label = "dotC",
             )
             Box(Modifier.height(8.dp).width(width).background(color, RoundedCornerShape(50)))
@@ -752,7 +734,7 @@ private fun RemoteOption(title: String, body: String, selected: Boolean, onClick
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(10.dp).clip(RoundedCornerShape(5.dp))
-                    .background(if (selected) Color(0xFFFA233B) else Color(0xFF333333)),
+                    .background(if (selected) Color(0xFF0091FF) else Color(0xFF333333)),
             )
             Spacer(Modifier.width(12.dp))
             Column {
@@ -778,8 +760,8 @@ private fun OnbButton(
     var focused by remember { mutableStateOf(false) }
     val bg = when {
         !enabled -> Color(0xFF161616)
-        primary && focused -> Color(0xFFFF3B50)
-        primary -> Color(0xFFFA233B)
+        primary && focused -> Color(0xFF33A7FF)
+        primary -> Color(0xFF0091FF)
         focused -> Color(0xFF2E2E2E)
         else -> Color(0xFF1C1C1E)
     }

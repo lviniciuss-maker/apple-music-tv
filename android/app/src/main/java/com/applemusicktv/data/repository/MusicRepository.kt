@@ -233,7 +233,7 @@ class MusicRepository @Inject constructor(
             sectionsOf(directBrowse.home(mutPrefs.hasMUT()))
         }
 
-    private val gradientTitleRe = Regex("^Playlists Made for You", RegexOption.IGNORE_CASE)
+    private val gradientTitleRe = Regex("^(Playlists Made for You|Playlists feitas para voc[eê]|Feit[oa]s? para voc[eê])", RegexOption.IGNORE_CASE)
 
     // Style by title so the direct path matches the proxy: "Top Picks for You" is the big-lockup
     // hero, "Playlists Made for You" is the gradient shelf.
@@ -241,7 +241,7 @@ class MusicRepository @Inject constructor(
         com.applemusicktv.data.network.HomeResponse(
             sections = pairs.map { (title, albums) ->
                 val style = when {
-                    title.equals("Top Picks for You", ignoreCase = true) -> "picks"
+                    title.equals("Top Picks for You", ignoreCase = true) || title.equals(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.shelf_top_picks), ignoreCase = true) -> "picks"
                     gradientTitleRe.containsMatchIn(title) -> "gradient"
                     else -> null
                 }
@@ -410,7 +410,7 @@ class MusicRepository @Inject constructor(
         var song = song
         if (song.id.startsWith("ra.")) {
             val catId = directClient.searchCatalogSongId(song.title, song.artistName, mutPrefs.getMUT())
-                ?: return Result.failure(IllegalStateException("Couldn't find \"${song.title}\" in the catalog to add"))
+                ?: return Result.failure(IllegalStateException(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.err_catalog_not_found_fmt, song.title)))
             song = song.copy(id = catId)
         }
         // Apple's add-to-library-playlist body needs the RIGHT resource type for the id. A library id

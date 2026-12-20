@@ -47,12 +47,17 @@ data class MusicVideoResult(
 class AppleDirectClient @Inject constructor() {
 
     private val http = OkHttpClient.Builder()
+        .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
         .addInterceptor { chain ->
             chain.proceed(chain.request().newBuilder()
                 .addHeader("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15")
                 .build())
         }
         .build()
+
+    /** Shared OkHttpClient (warm HTTP/2 + TLS connection pool) reused by Widevine license & CENC segment fetches. */
+    val httpClient: OkHttpClient get() = http
 
     private var cachedBearer: String = ""
 
@@ -88,7 +93,7 @@ class AppleDirectClient @Inject constructor() {
                 // music-videos, then songs, then albums — until one returns metadata + artists.
                 var data: JSONObject? = null
                 for (type in listOf("music-videos", "songs", "albums")) {
-                    val url = "https://amp-api-edge.music.apple.com/v1/catalog/us/$type/$numeric?l=en-US&include=artists"
+                    val url = "https://amp-api-edge.music.apple.com/v1/catalog/us/$type/$numeric?l=${com.applemusicktv.util.AppLocale.appleApiLang()}&include=artists"
                     val resp = http.newCall(Request.Builder().url(url)
                         .addHeader("Authorization", "Bearer $bearer")
                         .addHeader("Music-User-Token", mut)
@@ -107,9 +112,9 @@ class AppleDirectClient @Inject constructor() {
                 a.optJSONArray("genreNames")?.let { g ->
                     if (g.length() > 0) parts.add((0 until g.length()).joinToString(", ") { g.getString(it) })
                 }
-                a.optString("releaseDate").takeIf { it.isNotBlank() }?.let { parts.add("Released $it") }
-                a.optString("albumName").takeIf { it.isNotBlank() }?.let { parts.add("From \"$it\"") }
-                a.optString("composerName").takeIf { it.isNotBlank() }?.let { parts.add("Composed by $it") }
+                a.optString("releaseDate").takeIf { it.isNotBlank() }?.let { parts.add(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.mv_info_released_fmt, it)) }
+                a.optString("albumName").takeIf { it.isNotBlank() }?.let { parts.add(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.mv_info_from_fmt, it)) }
+                a.optString("composerName").takeIf { it.isNotBlank() }?.let { parts.add(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.mv_info_composed_fmt, it)) }
                 a.optString("copyright").takeIf { it.isNotBlank() }?.let { parts.add(it) }
                 MvDetails(parts.joinToString("\n"), artistId)
             } catch (e: Exception) {
@@ -203,21 +208,12 @@ class AppleDirectClient @Inject constructor() {
             // id we also resolve its catalog id and try salableAdamId with THAT (the
             // old code re-sent the i.xxx id in both forms, which never helped).
             val isLibrary = songId.startsWith("i.")
-            // (field, value) pairs to attempt, in order.
-            val attempts = ArrayList<Pair<String, String>>()
-            if (isLibrary) {
-                attempts.add("universalLibraryId" to songId)
-                resolveCatalogId(songId, bearer, mut)?.let { attempts.add("salableAdamId" to it) }
-            } else {
-                attempts.add("salableAdamId" to songId)
-                attempts.add("universalLibraryId" to songId)
-            }
-
-            var entry: JSONObject? = null
             var lastBody = ""
-            for ((field, value) in attempts) {
+
+            fun tryWebPlayback(field: String, value: String): JSONObject? {
                 val bodyStr = """{"$field":"$value","language":"en-US"}"""
-                val resp = http.newCall(
+                val code: Int
+                http.newCall(
                     Request.Builder()
                         .url("https://play.itunes.apple.com/WebObjects/MZPlay.woa/wa/webPlayback")
                         .post(bodyStr.toRequestBody("application/json".toMediaType()))
@@ -225,18 +221,30 @@ class AppleDirectClient @Inject constructor() {
                         .addHeader("Cookie",        "media-user-token=$mut")
                         .addHeader("Origin",        "https://music.apple.com")
                         .build()
-                ).execute()
-                lastBody = resp.body!!.string()
-                Log.d("AppleDirectClient", "webPlayback[$field] http=${resp.code} bearerLen=${bearer.length} body=${lastBody.take(200)}")
-                val json = JSONObject(lastBody)
-                if (json.has("songList") && json.getJSONArray("songList").length() > 0) {
-                    entry = json.getJSONArray("songList").getJSONObject(0)
-                    break
+                ).execute().use { resp ->
+                    code = resp.code
+                    lastBody = resp.body?.string().orEmpty()
                 }
+                Log.d("AppleDirectClient", "webPlayback[$field] http=$code bearerLen=${bearer.length} body=${lastBody.take(200)}")
+                val json = JSONObject(lastBody)
+                return if (json.has("songList") && json.getJSONArray("songList").length() > 0) {
+                    json.getJSONArray("songList").getJSONObject(0)
+                } else null
             }
-            if (entry == null) error("webPlayback rejected both forms: ${lastBody.take(200)}")
-            val adamId = entry.getString("songId")
-            val assets = entry.getJSONArray("assets")
+
+            val resolvedEntry = (if (isLibrary) {
+                // Lazy catalog resolution: try universalLibraryId first; only call resolveCatalogId
+                // if Apple rejects the library row, saving an extra network round-trip on every hit.
+                tryWebPlayback("universalLibraryId", songId)
+                    ?: resolveCatalogId(songId, bearer, mut)?.let { catId ->
+                        tryWebPlayback("salableAdamId", catId)
+                    }
+            } else {
+                tryWebPlayback("salableAdamId", songId)
+                    ?: tryWebPlayback("universalLibraryId", songId)
+            }) ?: error("webPlayback rejected both forms: ${lastBody.take(200)}")
+            val adamId = resolvedEntry.getString("songId")
+            val assets = resolvedEntry.getJSONArray("assets")
 
             // --- DIAGNOSTIC (AMWP) ---------------------------------------------
             // Dump every flavor so we can see if a cleaner (44.1 kHz) encode is on
@@ -249,10 +257,10 @@ class AppleDirectClient @Inject constructor() {
                 }
                 Log.i("AMWP", "song=$adamId flavors=[$flavors]")
                 // Top-level entry keys + any that smell like loudness/gain.
-                Log.i("AMWP", "entryKeys=${entry.keys().asSequence().toList()}")
-                for (k in entry.keys()) {
+                Log.i("AMWP", "entryKeys=${resolvedEntry.keys().asSequence().toList()}")
+                for (k in resolvedEntry.keys()) {
                     if (Regex("gain|loud|volume|sound|normal", RegexOption.IGNORE_CASE).containsMatchIn(k))
-                        Log.i("AMWP", "entry.$k=${entry.opt(k)}")
+                        Log.i("AMWP", "entry.$k=${resolvedEntry.opt(k)}")
                 }
                 // Sound Check gain often rides on each asset, not the entry.
                 for (idx in 0 until assets.length()) {

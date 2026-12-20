@@ -5,7 +5,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.darkColorScheme
 
-val AppleRed    = Color(0xFFFA233B)
+val AppleBlue   = Color(0xFF0091FF)
+val AppleRed    = AppleBlue
 val DeepBlack   = Color(0xFF000000)
 val SurfaceDark = Color(0xFF111111)
 val OnSurface   = Color(0xFFE5E5E7)
@@ -15,9 +16,9 @@ val SubtleGray  = Color(0xFF8E8E93)
 fun AppleMusicTVTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
-            primary          = AppleRed,
+            primary          = AppleBlue,
             onPrimary        = Color.White,
-            primaryContainer = AppleRed.copy(alpha = 0.15f),
+            primaryContainer = AppleBlue.copy(alpha = 0.15f),
             secondary        = Color(0xFF1D1D1F),
             onSecondary      = OnSurface,
             background       = DeepBlack,

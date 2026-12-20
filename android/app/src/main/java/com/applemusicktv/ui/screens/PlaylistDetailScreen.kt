@@ -147,19 +147,19 @@ fun PlaylistDetailScreen(
             Text(playlistName, fontSize = 20.sp, color = Color.White, fontWeight = FontWeight.Bold,
                 lineHeight = 26.sp, maxLines = 2)
             if (state.curatorName.isNotEmpty())
-                Text(state.curatorName, fontSize = 15.sp, color = Color(0xFFFA233B), modifier = Modifier.padding(top = 4.dp))
+                Text(state.curatorName, fontSize = 15.sp, color = Color(0xFF0091FF), modifier = Modifier.padding(top = 4.dp))
             if (state.tracks.isNotEmpty())
-                Text("${state.tracks.size} songs", fontSize = 12.sp, color = Color(0xFF555555), modifier = Modifier.padding(top = 4.dp))
+                Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.songs_count_fmt, state.tracks.size), fontSize = 12.sp, color = Color(0xFF555555), modifier = Modifier.padding(top = 4.dp))
         }
 
         // Right panel — Play/Shuffle header + track list
         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
             when {
                 state.loading && state.tracks.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                    CircularProgressIndicator(color = Color(0xFFFA233B))
+                    CircularProgressIndicator(color = Color(0xFF0091FF))
                 }
                 state.tracks.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                    Text("No tracks", color = Color(0xFF555555), fontSize = 14.sp)
+                    Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.empty_tracks), color = Color(0xFF555555), fontSize = 14.sp)
                 }
                 else -> {
                     LazyColumn(
@@ -175,13 +175,13 @@ fun PlaylistDetailScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            PillButton(Glyph.PLAY, "Play", Color(0xFFFA233B), Color(0xFFFF3B54)) {
+                            PillButton(Glyph.PLAY, androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_play), Color(0xFF0091FF), Color(0xFF33A7FF)) {
                                 playerVm.playAlbum(sortedTracks, 0,
                                     containerGlobalId = playlistId.takeIf { it.startsWith("pl.") },
                                     containerLibraryId = playlistId.takeIf { it.startsWith("p.") },
                                     featureName = "playlist_detail")   // mixed queue; videos route to the video player
                             }
-                            PillButton(Glyph.SHUFFLE, "Shuffle", Color(0xFF2A2A2C), Color(0xFF3A3A3C)) {
+                            PillButton(Glyph.SHUFFLE, androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_shuffle), Color(0xFF2A2A2C), Color(0xFF3A3A3C)) {
                                 playerVm.playAlbum(sortedTracks.shuffled(), 0, shuffle = true,
                                     containerGlobalId = playlistId.takeIf { it.startsWith("pl.") },
                                     containerLibraryId = playlistId.takeIf { it.startsWith("p.") },
@@ -212,17 +212,17 @@ fun PlaylistDetailScreen(
             subtitle = s.artistName,
             artworkUrl = s.artworkUrl,
             onDismiss = dismissMenu,
-            actions = buildList {
-                add(com.applemusicktv.ui.components.AmMenuAction("Play Next", com.applemusicktv.ui.components.Glyph.PLAY_NEXT) { playerVm.playNext(s); dismissMenu() })
-                add(com.applemusicktv.ui.components.AmMenuAction("Add to Queue", com.applemusicktv.ui.components.Glyph.QUEUE_ADD) { playerVm.addToQueue(s); dismissMenu() })
-                add(com.applemusicktv.ui.components.AmMenuAction("Create Station", com.applemusicktv.ui.components.Glyph.RADIO) { playerVm.createSongStation(s); dismissMenu() })
-                add(com.applemusicktv.ui.components.AmMenuAction("Add to…", com.applemusicktv.ui.components.Glyph.ADD_TO) { addToSong = s; dismissMenu() })
-                add(com.applemusicktv.ui.components.AmMenuAction("Love", com.applemusicktv.ui.components.Glyph.STAR) { playerVm.rateSong(s, 1); dismissMenu() })
-                add(com.applemusicktv.ui.components.AmMenuAction("Dislike", com.applemusicktv.ui.components.Glyph.CLOSE) { playerVm.rateSong(s, -1); dismissMenu() })
-                add(com.applemusicktv.ui.components.AmMenuAction("Get Info", com.applemusicktv.ui.components.Glyph.INFO) { infoSong = s; dismissMenu() })
-                s.artistId?.let { aid -> add(com.applemusicktv.ui.components.AmMenuAction("Go to Artist", com.applemusicktv.ui.components.Glyph.ARTIST) { onArtistClick(aid); dismissMenu() }) }
-                s.albumId?.let  { alid -> add(com.applemusicktv.ui.components.AmMenuAction("Go to Album", com.applemusicktv.ui.components.Glyph.ALBUM) { onAlbumClick(alid); dismissMenu() }) }
-            },
+            actions = listOfNotNull(
+                com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_play_next), com.applemusicktv.ui.components.Glyph.PLAY_NEXT) { playerVm.playNext(s); dismissMenu() },
+                com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_add_to_queue), com.applemusicktv.ui.components.Glyph.QUEUE_ADD) { playerVm.addToQueue(s); dismissMenu() },
+                com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_create_station), com.applemusicktv.ui.components.Glyph.RADIO) { playerVm.createSongStation(s); dismissMenu() },
+                com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_add_to_ellipsis), com.applemusicktv.ui.components.Glyph.ADD_TO) { addToSong = s; dismissMenu() },
+                com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_love), com.applemusicktv.ui.components.Glyph.STAR) { playerVm.rateSong(s, 1); dismissMenu() },
+                com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_dislike), com.applemusicktv.ui.components.Glyph.CLOSE) { playerVm.rateSong(s, -1); dismissMenu() },
+                com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_get_info), com.applemusicktv.ui.components.Glyph.INFO) { infoSong = s; dismissMenu() },
+                s.artistId?.let { aid -> com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_go_to_artist), com.applemusicktv.ui.components.Glyph.ARTIST) { onArtistClick(aid); dismissMenu() } },
+                s.albumId?.let  { alid -> com.applemusicktv.ui.components.AmMenuAction(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_go_to_album), com.applemusicktv.ui.components.Glyph.ALBUM) { onAlbumClick(alid); dismissMenu() } },
+            ),
         )
     }
 
@@ -236,8 +236,8 @@ fun PlaylistDetailScreen(
     } // outer Box
 }
 
-private enum class PlaylistSort(val label: String) {
-    DEFAULT("Default"), TITLE("Title"), ARTIST("Artist"), ALBUM("Album")
+private enum class PlaylistSort(val labelRes: Int) {
+    DEFAULT(com.applemusicktv.R.string.sort_default), TITLE(com.applemusicktv.R.string.sort_title), ARTIST(com.applemusicktv.R.string.sort_artist), ALBUM(com.applemusicktv.R.string.sort_album)
 }
 
 /** Round sort button (right side of the header) — opens the sort popup. */
@@ -273,18 +273,18 @@ private fun PlaylistSortDialog(
             modifier = Modifier.width(340.dp),
         ) {
             Column(Modifier.padding(vertical = 18.dp)) {
-                Text("Sort By", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.sort_by), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White,
                     modifier = Modifier.padding(start = 22.dp, bottom = 10.dp))
                 PlaylistSort.entries.forEachIndexed { i, opt ->
-                    PlaylistSortRow(opt.label, opt == current,
+                    PlaylistSortRow(androidx.compose.ui.res.stringResource(opt.labelRes), opt == current,
                         modifier = if (i == 0) Modifier.focusRequester(firstFocus) else Modifier) {
                         onPick(opt, descending)
                     }
                 }
                 Box(Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 22.dp)
                     .height(1.dp).background(Color(0xFF3A3A3C)))
-                PlaylistSortRow("Ascending", !descending) { onPick(current, false) }
-                PlaylistSortRow("Descending", descending) { onPick(current, true) }
+                PlaylistSortRow(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.sort_ascending), !descending) { onPick(current, false) }
+                PlaylistSortRow(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.sort_descending), descending) { onPick(current, true) }
             }
         }
         LaunchedEffect(Unit) { firstFocus.requestFocus() }
@@ -307,7 +307,7 @@ private fun PlaylistSortRow(label: String, selected: Boolean, modifier: Modifier
             Text(label, fontSize = 14.sp, color = Color.White,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 modifier = Modifier.weight(1f))
-            if (selected) Text("✓", fontSize = 15.sp, color = Color(0xFFFA233B))
+            if (selected) Text("✓", fontSize = 15.sp, color = Color(0xFF0091FF))
         }
     }
 }
@@ -351,7 +351,7 @@ private fun LazyListScope.trackItems(tracks: List<Song>, playerVm: PlayerViewMod
                     Text(song.artistName, fontSize = 11.sp, color = Color(0xFF666666), maxLines = 1)
                 }
                 if (song.isMusicVideo) {
-                    Box(Modifier.clip(RoundedCornerShape(4.dp)).background(Color(0xFFFA233B)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+                    Box(Modifier.clip(RoundedCornerShape(4.dp)).background(Color(0xFF0091FF)).padding(horizontal = 6.dp, vertical = 2.dp)) {
                         Text("MV", fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.Bold)
                     }
                 } else {

@@ -91,12 +91,12 @@ fun GenreScreen(
             modifier = Modifier.padding(start = 24.dp, top = 20.dp, bottom = 8.dp))
 
         when {
-            state.isLoading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = Color(0xFFFA233B)) }
+            state.isLoading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = Color(0xFF0091FF)) }
             state.error != null -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                Text("Could not load genre", color = Color(0xFFFF453A), fontSize = 14.sp)
+                Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.genre_load_error), color = Color(0xFFFF453A), fontSize = 14.sp)
             }
             state.sections.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                Text("No content available", color = Color(0xFF555555), fontSize = 14.sp)
+                Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.empty_no_content), color = Color(0xFF555555), fontSize = 14.sp)
             }
             else -> androidx.compose.runtime.CompositionLocalProvider(
                 androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides com.applemusicktv.ui.components.AmCenteredBringIntoViewSpec,
@@ -163,7 +163,7 @@ private fun VideoRow(section: GenreSection, playerVm: PlayerViewModel) {
                         Box(Modifier.width(240.dp).height(135.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF2A2A2A))) {
                             if (v.artworkUrl != null)
                                 AsyncImage(model = v.artworkUrl(500), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                            Box(Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFFA233B)).padding(horizontal = 5.dp, vertical = 1.dp)) {
+                            Box(Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF0091FF)).padding(horizontal = 5.dp, vertical = 1.dp)) {
                                 Text("MV", fontSize = 9.sp, color = Color.White, fontWeight = FontWeight.Bold)
                             }
                         }

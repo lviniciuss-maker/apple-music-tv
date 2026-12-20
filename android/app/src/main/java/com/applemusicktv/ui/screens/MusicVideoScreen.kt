@@ -228,7 +228,7 @@ fun MusicVideoScreen(
 
         if (state.error != null) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Can't play this video", color = Color(0xFFFF453A), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.mv_cant_play), color = Color(0xFFFF453A), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(6.dp))
                 Text(state.error ?: "", color = Color(0xFF888888), fontSize = 12.sp)
             }
@@ -272,7 +272,7 @@ fun MusicVideoScreen(
                             Text(state.title, color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
                         }
                         if (auds.isNotEmpty()) {
-                            PillButton("Audio", focus == MvTarget.AUDIO, onTap = {
+                            PillButton(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.mv_audio), focus == MvTarget.AUDIO, onTap = {
                                 poke(); picker = MvPicker.AUDIO; pickCursor = auds.indexOfFirst { it.index == state.audioIndex }.coerceAtLeast(0)
                             })
                             Spacer(Modifier.width(10.dp))
@@ -373,7 +373,7 @@ fun MusicVideoScreen(
                 }
                 LazyColumn(state = queueListState, contentPadding = PaddingValues(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     item {
-                        Text("Up Next", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                        Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.np_up_next), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
                             letterSpacing = (-0.3).sp, modifier = Modifier.padding(bottom = 14.dp))
                     }
                     // Current track.
@@ -383,7 +383,7 @@ fun MusicVideoScreen(
                     // Playing Next (userQueue) — right under the current track, now cursor-selectable.
                     if (userQueue.isNotEmpty()) {
                         item {
-                            Text("Playing Next", color = Color(0x99FFFFFF), fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                            Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.np_playing_next), color = Color(0x99FFFFFF), fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                                 letterSpacing = 0.5.sp, modifier = Modifier.padding(top = 8.dp, bottom = 6.dp))
                         }
                         itemsIndexed(userQueue, key = { i, s -> "uq_${s.id}_$i" }) { j, song -> QueueRow(song, nowPlaying = false, selected = selTarget == -(j + 1), onTap = { onPickUserQueue(j); vm.hideQueue(); poke() }) }
@@ -409,7 +409,7 @@ fun MusicVideoScreen(
             exit = scaleOut(targetScale = 0.9f) + fadeOut(),
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 52.dp, bottom = 190.dp),
         ) {
-            val title = if (picker == MvPicker.AUDIO) "Audio" else "Quality"
+            val title = androidx.compose.ui.res.stringResource(if (picker == MvPicker.AUDIO) com.applemusicktv.R.string.mv_audio else com.applemusicktv.R.string.mv_quality)
             Box(Modifier.width(230.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xF21C1C1E)).padding(vertical = 10.dp)) {
                 Column {
                     Text(title, color = Color(0x99FFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
@@ -436,11 +436,11 @@ private fun QueueRow(song: com.applemusicktv.data.model.Song, nowPlaying: Boolea
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (song.isMusicVideo)
-            Box(Modifier.clip(RoundedCornerShape(4.dp)).background(Color(0xFFFA233B)).padding(horizontal = 5.dp, vertical = 1.dp)) {
+            Box(Modifier.clip(RoundedCornerShape(4.dp)).background(Color(0xFF0091FF)).padding(horizontal = 5.dp, vertical = 1.dp)) {
                 Text("MV", fontSize = 8.sp, color = Color.White, fontWeight = FontWeight.Bold)
             }
         Column(Modifier.weight(1f)) {
-            Text(song.title, color = if (nowPlaying) Color(0xFFFA233B) else Color.White, fontSize = 14.sp,
+            Text(song.title, color = if (nowPlaying) Color(0xFF0091FF) else Color.White, fontSize = 14.sp,
                 fontWeight = if (nowPlaying) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
             Text(song.artistName, color = Color(0x99FFFFFF), fontSize = 11.sp, maxLines = 1)
         }

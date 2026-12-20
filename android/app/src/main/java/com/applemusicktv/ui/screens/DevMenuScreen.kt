@@ -77,9 +77,18 @@ fun DevMenuScreen(
     // tvOS-style split view: a persistent category sidebar on the left, the selected category's
     // settings in a scrolling pane on the right. Categories are focus-to-select (moving the remote
     // onto one shows its pane), like Apple TV Settings.
-    val categories = listOf("Playback", "Lyrics", "Now Playing", "Audio & Sync", "System", "Developer", "Logs")
+    val categoryIds = listOf("Playback", "Lyrics", "Now Playing", "Audio & Sync", "System", "Developer", "Logs")
+    val categoryLabels = listOf(
+        androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.cat_playback),
+        androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.cat_lyrics),
+        androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.cat_now_playing),
+        androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.cat_audio_sync),
+        androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.cat_system),
+        androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.cat_developer),
+        androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.cat_logs),
+    )
     var selectedCat by rememberSaveable { mutableStateOf(0) }
-    if (selectedCat > categories.lastIndex) selectedCat = categories.lastIndex
+    if (selectedCat > categoryIds.lastIndex) selectedCat = categoryIds.lastIndex
 
     Box(modifier.fillMaxSize().background(Color(0xFF0A0A0A))) {
       Row(Modifier.fillMaxSize()) {
@@ -90,9 +99,9 @@ fun DevMenuScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text("Settings", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White,
+            Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.settings_title), fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White,
                 modifier = Modifier.padding(start = 10.dp, bottom = 18.dp))
-            categories.forEachIndexed { i, label ->
+            categoryLabels.forEachIndexed { i, label ->
                 SidebarItem(label, selected = selectedCat == i) { selectedCat = i }
             }
         }
@@ -104,16 +113,33 @@ fun DevMenuScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-          val cat = categories.getOrElse(selectedCat) { "Playback" }
-          Text(cat, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White,
+          val cat = categoryIds.getOrElse(selectedCat) { "Playback" }
+          val catTitle = categoryLabels.getOrElse(selectedCat) { categoryLabels.first() }
+          Text(catTitle, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White,
               modifier = Modifier.padding(bottom = 6.dp))
 
           // One shared pref, its ONE switch lives in System only. Hiding only — never disables
           // a feature or its saved value; every if (advanced) gate below still reads this pref.
           if (cat == "System") {
+            var appLang by remember { mutableStateOf(com.applemusicktv.util.AppLocale.getLanguage(ctx)) }
+            Stepper(
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_language),
+                value = com.applemusicktv.util.AppLocale.languageLabel(appLang),
+                sub = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_language_sub),
+                onDec = {
+                    appLang = com.applemusicktv.util.AppLocale.stepLanguage(ctx, -1)
+                    onDataRefresh()
+                    (ctx as? android.app.Activity)?.recreate()
+                },
+                onInc = {
+                    appLang = com.applemusicktv.util.AppLocale.stepLanguage(ctx, 1)
+                    onDataRefresh()
+                    (ctx as? android.app.Activity)?.recreate()
+                },
+            )
             Toggle(
-                label = "Advanced", on = state.advanced,
-                sub = if (state.advanced) "Show advanced settings" else "Basic settings only — hidden options keep running",
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_advanced), on = state.advanced,
+                sub = androidx.compose.ui.res.stringResource(if (state.advanced) com.applemusicktv.R.string.set_advanced_on else com.applemusicktv.R.string.set_advanced_off),
                 onToggle = { vm.setAdvanced(!state.advanced) },
             )
           }
@@ -124,105 +150,99 @@ fun DevMenuScreen(
           }
 
           if (cat == "Playback") {
-            SectionLabel("Transitions")
+            SectionLabel(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.sec_transitions))
             Toggle(
-                label = "AutoMix", on = pstate.autoMixEnabled,
-                sub = if (pstate.autoMixEnabled) "Beat-matched, equal-power transitions (auto-DJ) — tempo-locks the next track when close"
-                      else "Plain crossfade — no tempo matching",
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_automix), on = pstate.autoMixEnabled,
+                sub = androidx.compose.ui.res.stringResource(if (pstate.autoMixEnabled) com.applemusicktv.R.string.set_automix_on else com.applemusicktv.R.string.set_automix_off),
                 onToggle = { playerVm.toggleAutoMix() },
             )
             if (pstate.autoMixEnabled) {
                 Stepper(
-                    label = "AutoMix start point", value = pstate.autoMixPoint.label,
-                    sub = "Where the beat-match begins — end of song, or mix in early (a DJ cut)",
+                    label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_automix_point), value = pstate.autoMixPoint.localizedLabel(),
+                    sub = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_automix_point_sub),
                     onDec = { if (state.advanced) playerVm.cycleAutoMixPointAll() else playerVm.cycleAutoMixPoint() },
                     onInc = { if (state.advanced) playerVm.cycleAutoMixPointAll() else playerVm.cycleAutoMixPoint() },
                 )
             }
-            SectionLabel("Vocals & Audio")
-            Toggle(
-                label = "Apple Music Sing (Experimental)", on = pstate.singEnabled,
-                sub = if (pstate.singEnabled) "Lowers centre-channel vocals (karaoke-style)" else "Dim lead vocals — centre-band attenuation, not true stem separation",
-                onToggle = { playerVm.toggleSing() },
-            )
-            if (pstate.singEnabled) Toggle(
-                label = "Sing only on vocals", on = pstate.singLyricGated,
-                sub = if (pstate.singLyricGated) "Follows the synced lyrics — vocals dim only while a line is being sung, instrumentals stay full"
-                      else "Dim vocals for the whole track (needs synced lyrics to gate by line)",
-                onToggle = { playerVm.toggleSingLyricGated() },
-            )
-            SectionLabel("Playback")
-            var playReporting by remember { mutableStateOf(playerVm.playReportingEnabled()) }
-            Toggle(
-                label = "Report plays to Apple",
-                on = playReporting,
-                sub = if (playReporting) "Plays are recorded in your Apple Music listening history" else "Off — nothing is reported to Apple",
-                onToggle = { playReporting = !playReporting; playerVm.setPlayReporting(playReporting) },
-            )
-            Toggle(
-                label = "Volume leveling", on = pstate.volumeLeveling,
-                sub = if (pstate.volumeLeveling) "Even out loudness across tracks" else "Play each track at its own level",
-                onToggle = { playerVm.toggleVolumeLeveling() },
-            )
-            Toggle(
-                label = "Prefetch next songs", on = pstate.prefetchEnabled,
-                sub = if (pstate.prefetchEnabled) "Warm up the next tracks in the background (artwork, lyrics, decrypt) so they start instantly"
-                      else "No background warm-up — each track loads when it starts",
-                onToggle = { playerVm.togglePrefetch() },
-            )
-            SectionLabel("Guest")
-            val guestEnabled by vm.guestPrefs.enabled.collectAsState()
-            val guestCornerQr by vm.guestPrefs.cornerQr.collectAsState()
-            Toggle(
-                label = "Guest Queue", on = guestEnabled,
-                sub = if (guestEnabled) "On — open \"Guest Queue\" in the Now Playing ⋯ menu to show the QR and set what guests may do"
-                      else "Let phones scan a QR to search and add songs to the queue",
-                onToggle = { vm.guestPrefs.setEnabled(!guestEnabled) },
-            )
-            if (guestEnabled) Toggle(
-                label = "Guest QR on Now Playing", on = guestCornerQr,
-                sub = if (guestCornerQr) "Show a small QR in the corner while guests are allowed in"
-                      else "Hidden — guests join from the ⋯ menu QR only",
-                onToggle = { vm.guestPrefs.setCornerQr(!guestCornerQr) },
-            )
-            if (state.advanced) {
-            SectionLabel("Advanced Mixing")
             Stepper(
-                label = "Crossfade", value = "%.1fs".format(state.crossfadeMs / 1000f),
-                sub = "Overlap the end of one song into the next",
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_crossfade), value = "%.1fs".format(state.crossfadeMs / 1000f),
+                sub = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_crossfade_sub),
                 onDec = { vm.setCrossfade(state.crossfadeMs - 500) },
                 onInc = { vm.setCrossfade(state.crossfadeMs + 500) },
             )
+            SectionLabel(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.sec_vocals_audio))
+            Toggle(
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_sing), on = pstate.singEnabled,
+                sub = androidx.compose.ui.res.stringResource(if (pstate.singEnabled) com.applemusicktv.R.string.set_sing_on else com.applemusicktv.R.string.set_sing_off),
+                onToggle = { playerVm.toggleSing() },
+            )
+            if (pstate.singEnabled) Toggle(
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_sing_gated), on = pstate.singLyricGated,
+                sub = androidx.compose.ui.res.stringResource(if (pstate.singLyricGated) com.applemusicktv.R.string.set_sing_gated_on else com.applemusicktv.R.string.set_sing_gated_off),
+                onToggle = { playerVm.toggleSingLyricGated() },
+            )
+            SectionLabel(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.cat_playback))
+            var playReporting by remember { mutableStateOf(playerVm.playReportingEnabled()) }
+            Toggle(
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_report_plays),
+                on = playReporting,
+                sub = androidx.compose.ui.res.stringResource(if (playReporting) com.applemusicktv.R.string.set_report_plays_on else com.applemusicktv.R.string.set_report_plays_off),
+                onToggle = { playReporting = !playReporting; playerVm.setPlayReporting(playReporting) },
+            )
+            Toggle(
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_volume_leveling), on = pstate.volumeLeveling,
+                sub = androidx.compose.ui.res.stringResource(if (pstate.volumeLeveling) com.applemusicktv.R.string.set_volume_leveling_on else com.applemusicktv.R.string.set_volume_leveling_off),
+                onToggle = { playerVm.toggleVolumeLeveling() },
+            )
+            Toggle(
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_prefetch), on = pstate.prefetchEnabled,
+                sub = androidx.compose.ui.res.stringResource(if (pstate.prefetchEnabled) com.applemusicktv.R.string.set_prefetch_on else com.applemusicktv.R.string.set_prefetch_off),
+                onToggle = { playerVm.togglePrefetch() },
+            )
+            SectionLabel(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.sec_guest))
+            val guestEnabled by vm.guestPrefs.enabled.collectAsState()
+            val guestCornerQr by vm.guestPrefs.cornerQr.collectAsState()
+            Toggle(
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.np_guest_queue), on = guestEnabled,
+                sub = androidx.compose.ui.res.stringResource(if (guestEnabled) com.applemusicktv.R.string.set_guest_queue_on else com.applemusicktv.R.string.set_guest_queue_off),
+                onToggle = { vm.guestPrefs.setEnabled(!guestEnabled) },
+            )
+            if (guestEnabled) Toggle(
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_guest_qr), on = guestCornerQr,
+                sub = androidx.compose.ui.res.stringResource(if (guestCornerQr) com.applemusicktv.R.string.set_guest_qr_on else com.applemusicktv.R.string.set_guest_qr_off),
+                onToggle = { vm.guestPrefs.setCornerQr(!guestCornerQr) },
+            )
+            if (state.advanced) {
             if (pstate.autoMixEnabled) {
+                SectionLabel(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.sec_advanced_mixing))
                 Stepper(
-                    label = "AutoMix Intensity", value = "±${(pstate.autoMixMaxStretch * 100).toInt()}%",
-                    sub = "How far the next track is sped/slowed to beat-match",
+                    label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_automix_intensity), value = "±${(pstate.autoMixMaxStretch * 100).toInt()}%",
+                    sub = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_automix_intensity_sub),
                     onDec = { playerVm.cycleAutoMixStretch() },
                     onInc = { playerVm.cycleAutoMixStretch() },
                 )
                 Toggle(
-                    label = "AutoMix Tempo-lock", on = pstate.autoMixTempoLock,
-                    sub = if (pstate.autoMixTempoLock) "Match the next track's BPM" else "Equal-power fade only",
+                    label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_automix_tempolock), on = pstate.autoMixTempoLock,
+                    sub = androidx.compose.ui.res.stringResource(if (pstate.autoMixTempoLock) com.applemusicktv.R.string.set_automix_tempolock_on else com.applemusicktv.R.string.set_automix_tempolock_off),
                     onToggle = { playerVm.toggleAutoMixTempoLock() },
                 )
                 Stepper(
-                    label = "AutoMix Transition length", value = "${pstate.autoMixTransitionMs / 1000}s",
-                    sub = "How long the beat-matched blend lasts",
+                    label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_automix_length), value = "${pstate.autoMixTransitionMs / 1000}s",
+                    sub = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_automix_length_sub),
                     onDec = { playerVm.cycleAutoMixTransition(up = false) },
                     onInc = { playerVm.cycleAutoMixTransition(up = true) },
                 )
             }
-            SectionLabel("Power")
+            SectionLabel(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.sec_power))
             Toggle(
-                label = "Background play", on = pstate.backgroundPlayEnabled,
-                sub = if (pstate.quitOnExit) "Off — Quit on exit ends the app instead"
-                      else if (pstate.backgroundPlayEnabled) "Keep playing when you leave the app" else "Pause when the app goes to the background",
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_bg_play), on = pstate.backgroundPlayEnabled,
+                sub = androidx.compose.ui.res.stringResource(if (pstate.quitOnExit) com.applemusicktv.R.string.set_bg_play_quit_off else if (pstate.backgroundPlayEnabled) com.applemusicktv.R.string.set_bg_play_on else com.applemusicktv.R.string.set_bg_play_off),
                 enabled = !pstate.quitOnExit,
                 onToggle = { playerVm.toggleBackgroundPlay() },
             )
             Toggle(
-                label = "Quit on exit (Low Power)", on = pstate.quitOnExit,
-                sub = if (pstate.quitOnExit) "End the app on exit to free memory (cold start next time)" else "Keep the app resident when you leave",
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_quit_on_exit), on = pstate.quitOnExit,
+                sub = androidx.compose.ui.res.stringResource(if (pstate.quitOnExit) com.applemusicktv.R.string.set_quit_on_exit_on else com.applemusicktv.R.string.set_quit_on_exit_off),
                 onToggle = { playerVm.toggleQuitOnExit() },
             )
             }
@@ -230,126 +250,152 @@ fun DevMenuScreen(
 
           if (cat == "Lyrics") {
             Stepper(
-                label = "Lyrics size",
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_lyrics_size),
                 value = lyricsScaleLabel(pstate.lyricsScale),
-                sub = "Text size in the lyrics panel",
+                sub = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_lyrics_size_sub),
                 onDec = { playerVm.stepLyricsScale(-1) },
                 onInc = { playerVm.stepLyricsScale(1) },
             )
-            if (state.advanced) {
             Toggle(
-                label = "Lyrics pronunciation", on = pstate.lyricsRomanize,
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_lyrics_pron), on = pstate.lyricsRomanize,
                 sub = when {
-                    pstate.jaPackDownloading -> "Downloading Japanese pronunciation pack (~13MB)…"
-                    pstate.lyricsRomanize -> "Show romaji / pinyin under non-Latin lyrics (v2 renderer)"
-                    else -> "Off — original script only (Japanese kanji downloads a pack on first use)"
+                    pstate.jaPackDownloading -> androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_lyrics_pron_dl)
+                    pstate.lyricsRomanize -> androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_lyrics_pron_on)
+                    else -> androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_lyrics_pron_off)
                 },
                 onToggle = { playerVm.toggleLyricsRomanize() },
             )
-            SectionLabel("Scrolling")
+            if (state.advanced) {
+            SectionLabel(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.sec_scrolling))
             Toggle(
-                label = "Smooth scrolling", on = pstate.smoothLyricScroll,
-                sub = if (pstate.smoothLyricScroll) "Lyrics glide between lines with a spring" else "Off — snap line to line (lighter on slow devices)",
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_smooth_scroll), on = pstate.smoothLyricScroll,
+                sub = androidx.compose.ui.res.stringResource(if (pstate.smoothLyricScroll) com.applemusicktv.R.string.set_smooth_scroll_on else com.applemusicktv.R.string.set_smooth_scroll_off),
                 onToggle = { playerVm.setSmoothLyricScroll(!pstate.smoothLyricScroll) },
             )
             Stepper(
-                label = "Early scroll",
-                value = if (pstate.earlyScrollMs <= 0) "Off" else "${pstate.earlyScrollMs} ms",
-                sub = "Start moving to the next line this early, so the move feels less abrupt.",
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_early_scroll),
+                value = if (pstate.earlyScrollMs <= 0) androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.state_off) else "${pstate.earlyScrollMs} ms",
+                sub = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_early_scroll_sub),
                 onDec = { playerVm.setEarlyScrollMs(pstate.earlyScrollMs - 50) },
                 onInc = { playerVm.setEarlyScrollMs(pstate.earlyScrollMs + 50) },
             )
             Toggle(
-                label = "Seek fade-in compensation", on = pstate.seekFadeComp,
-                sub = if (pstate.seekFadeComp) "Tapping a line jumps ~300ms before it, so the player's fade-in doesn't cut the start"
-                      else "Off — a lyric tap seeks exactly to that line",
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_seek_fade_comp), on = pstate.seekFadeComp,
+                sub = androidx.compose.ui.res.stringResource(if (pstate.seekFadeComp) com.applemusicktv.R.string.set_seek_fade_comp_on else com.applemusicktv.R.string.set_seek_fade_comp_off),
                 onToggle = { playerVm.setSeekFadeComp(!pstate.seekFadeComp) },
             )
             Toggle(
-                label = "Auto-scroll unsynced lyrics", on = pstate.autoScrollUnsynced,
-                sub = if (pstate.autoScrollUnsynced) "Lyrics without timing scroll through at the song's pace, top to bottom"
-                      else "Off — scroll no-timing lyrics by hand",
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_auto_scroll_unsynced), on = pstate.autoScrollUnsynced,
+                sub = androidx.compose.ui.res.stringResource(if (pstate.autoScrollUnsynced) com.applemusicktv.R.string.set_auto_scroll_unsynced_on else com.applemusicktv.R.string.set_auto_scroll_unsynced_off),
                 onToggle = { playerVm.setAutoScrollUnsynced(!pstate.autoScrollUnsynced) },
             )
             }
-            // Lyrics credits toggle removed — Spicy Lyrics requires attribution, so the footer is always on.
             Toggle(
-                label = "Translate lyrics", on = pstate.translateLyrics,
-                sub = if (pstate.translateLyrics) "Showing a gloss translated into this language"
-                      else "Off — no translation gloss under the lyrics",
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_translate_lyrics), on = pstate.translateLyrics,
+                sub = androidx.compose.ui.res.stringResource(if (pstate.translateLyrics) com.applemusicktv.R.string.set_translate_lyrics_on else com.applemusicktv.R.string.set_translate_lyrics_off),
                 onToggle = { playerVm.toggleTranslateLyrics() },
             )
             if (state.advanced && pstate.translateLyrics) Stepper(
-                label = "Translate language",
-                value = com.applemusicktv.ui.viewmodel.TRANSLATE_LANGS
-                    .firstOrNull { it.first == pstate.translateLang }?.second ?: pstate.translateLang,
-                sub = "Language the gloss is translated into",
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_translate_lang),
+                value = com.applemusicktv.util.AppLocale.translateLangName(pstate.translateLang),
+                sub = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_translate_lang_sub),
                 onDec = { playerVm.stepTranslateLang(-1) },
                 onInc = { playerVm.stepTranslateLang(1) },
             )
             if (state.advanced && pstate.translateLyrics) Toggle(
-                label = "   ↳ Only non-Latin lines", on = pstate.translateNonLatinOnly,
-                sub = if (pstate.translateNonLatinOnly) "Gloss only Japanese / Chinese / Korean / … lines"
-                      else "Gloss every foreign line (skips lines already in your language)",
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_translate_nonlatin), on = pstate.translateNonLatinOnly,
+                sub = androidx.compose.ui.res.stringResource(if (pstate.translateNonLatinOnly) com.applemusicktv.R.string.set_translate_nonlatin_on else com.applemusicktv.R.string.set_translate_nonlatin_off),
                 onToggle = { playerVm.toggleTranslateNonLatin() },
             )
           }
 
           if (cat == "Now Playing") {
+            Toggle(
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_tablet_diffuse),
+                on = pstate.tabletDiffuseMode,
+                sub = androidx.compose.ui.res.stringResource(if (pstate.tabletDiffuseMode) com.applemusicktv.R.string.set_tablet_diffuse_on else com.applemusicktv.R.string.set_tablet_diffuse_off),
+                onToggle = { playerVm.toggleTabletDiffuseMode() },
+            )
             Stepper(
-                label = "Background",
-                value = pstate.nowPlayingBackground.label,
-                sub = "Colour orbs, projector glow, or solid black",
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_background),
+                value = pstate.nowPlayingBackground.localizedLabel(),
+                sub = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_background_sub),
                 onDec = { playerVm.stepNowPlayingBackground(-1) },
                 onInc = { playerVm.stepNowPlayingBackground(1) },
             )
+            Toggle(
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_motion_art),
+                on = pstate.motionArtworkEnabled && !pstate.lowPowerMode,
+                sub = when {
+                    pstate.lowPowerMode -> androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_motion_art_lowpower)
+                    pstate.motionArtworkEnabled -> androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_motion_art_on_fmt, pstate.motionArtworkQuality.label)
+                    else -> androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_motion_art_off)
+                },
+                enabled = !pstate.lowPowerMode,
+                onToggle = { playerVm.toggleMotionArtwork() },
+            )
+            if (pstate.motionArtworkEnabled && !pstate.lowPowerMode) Stepper(
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_motion_quality),
+                value = pstate.motionArtworkQuality.label,
+                sub = when (pstate.motionArtworkQuality.maxSize) {
+                    540 -> androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_motion_q540)
+                    1080 -> androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_motion_q1080)
+                    else -> androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_motion_q720)
+                },
+                onDec = { playerVm.stepMotionArtworkQuality(-1) },
+                onInc = { playerVm.stepMotionArtworkQuality(1) },
+            )
             if (state.advanced) Toggle(
-                label = "Show info", on = pstate.showNowPlayingInfo,
-                sub = if (pstate.showNowPlayingInfo) "Display the clock and panel hints" else "Hide them for an art-only view",
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_show_info), on = pstate.showNowPlayingInfo,
+                sub = androidx.compose.ui.res.stringResource(if (pstate.showNowPlayingInfo) com.applemusicktv.R.string.set_show_info_on else com.applemusicktv.R.string.set_show_info_off),
                 onToggle = { playerVm.toggleNowPlayingInfo() },
             )
             if (state.advanced) Toggle(
-                label = "Media notification", on = pstate.mediaNotification,
-                sub = if (pstate.mediaNotification) "Lock-screen & shade controls while playing" else "No system media controls",
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_media_notif), on = pstate.mediaNotification,
+                sub = androidx.compose.ui.res.stringResource(if (pstate.mediaNotification) com.applemusicktv.R.string.set_media_notif_on else com.applemusicktv.R.string.set_media_notif_off),
                 onToggle = { playerVm.toggleMediaNotification() },
             )
-            // Intensity is the orb SIZE/reactivity; hidden on Black (no orbs). Remembered per mode.
-            if (state.advanced && pstate.nowPlayingBackground.label != "Black") Stepper(
-                label = "Intensity",
+            if (state.advanced && pstate.nowPlayingBackground != com.applemusicktv.ui.viewmodel.NowPlayingBackground.BLACK) Stepper(
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_intensity),
                 value = intensityLabel(pstate.beatIntensity),
-                sub = "How hard the background reacts to the beat",
+                sub = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_intensity_sub),
                 onDec = { playerVm.stepBeatIntensity(-1) },
                 onInc = { playerVm.stepBeatIntensity(1) },
             )
-            // Orb drift speed — only meaningful in Projector.
-            if (state.advanced && pstate.nowPlayingBackground.label == "Projector") Stepper(
-                label = "Orb speed",
+            if (state.advanced && pstate.nowPlayingBackground == com.applemusicktv.ui.viewmodel.NowPlayingBackground.PROJECTOR) Stepper(
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_orb_speed),
                 value = orbSpeedLabel(pstate.orbSpeed),
-                sub = "How fast the orbs drift around",
+                sub = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_orb_speed_sub),
                 onDec = { playerVm.stepOrbSpeed(-1) },
                 onInc = { playerVm.stepOrbSpeed(1) },
             )
             if (state.advanced) Toggle(
-                label = "Reduce motion", on = pstate.reduceMotion,
-                sub = if (pstate.reduceMotion) "Background holds still" else "Background drifts and pulses",
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_reduce_motion), on = pstate.reduceMotion,
+                sub = androidx.compose.ui.res.stringResource(if (pstate.reduceMotion) com.applemusicktv.R.string.set_reduce_motion_on else com.applemusicktv.R.string.set_reduce_motion_off),
                 onToggle = { playerVm.toggleReduceMotion() },
             )
             Toggle(
-                label = "Low Power Mode", on = pstate.lowPowerMode,
-                sub = if (pstate.lowPowerMode) "Simpler visuals + frees the video decoder off Now Playing (tiny blip on return)"
-                      else "Full visuals + keeps video ready across tabs (seamless return)",
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_low_power), on = pstate.lowPowerMode,
+                sub = androidx.compose.ui.res.stringResource(if (pstate.lowPowerMode) com.applemusicktv.R.string.set_low_power_on else com.applemusicktv.R.string.set_low_power_off),
                 onToggle = { playerVm.toggleLowPowerMode() },
             )
-            Stepper(
-                label = "Screensaver",
+            Toggle(
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_screensaver),
+                on = pstate.screensaverTimeoutMin > 0,
+                sub = if (pstate.screensaverTimeoutMin > 0) androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_screensaver_on_fmt, screensaverLabel(pstate.screensaverTimeoutMin))
+                      else androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_screensaver_off),
+                onToggle = { playerVm.toggleScreensaver() },
+            )
+            if (pstate.screensaverTimeoutMin > 0) Stepper(
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_screensaver_timeout),
                 value = screensaverLabel(pstate.screensaverTimeoutMin),
-                sub = "How long to wait before dimming the screen",
+                sub = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_screensaver_timeout_sub),
                 onDec = { playerVm.stepScreensaverTimeout(-1) },
                 onInc = { playerVm.stepScreensaverTimeout(1) },
             )
-            if (state.advanced) Toggle(
-                label = "Ambient screensaver", on = pstate.screensaverKeepBackground,
-                sub = if (pstate.screensaverKeepBackground) "Keep the moving background while dimmed" else "Fade to plain black while dimmed",
+            if (state.advanced && pstate.screensaverTimeoutMin > 0) Toggle(
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_ambient_screensaver), on = pstate.screensaverKeepBackground,
+                sub = androidx.compose.ui.res.stringResource(if (pstate.screensaverKeepBackground) com.applemusicktv.R.string.set_ambient_screensaver_on else com.applemusicktv.R.string.set_ambient_screensaver_off),
                 onToggle = { playerVm.toggleScreensaverKeepBackground() },
             )
           }
@@ -357,9 +403,9 @@ fun DevMenuScreen(
           if (cat == "Playback") {
             val cacheCap by playerVm.cacheCapBytes.collectAsState()
             if (state.advanced) Stepper(
-                label = "Media cache",
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_media_cache),
                 value = cacheLabel(cacheCap),
-                sub = "Cap for downloaded audio/video (album artwork is capped separately)",
+                sub = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_media_cache_sub),
                 onDec = { playerVm.stepCacheCap(-1) },
                 onInc = { playerVm.stepCacheCap(1) },
             )
@@ -375,22 +421,22 @@ fun DevMenuScreen(
             fun remoteLabel(v: String) = when (v) {
                 com.applemusicktv.data.OnboardingPreferences.REMOTE_FIRE -> "Fire TV"
                 com.applemusicktv.data.OnboardingPreferences.REMOTE_GOOGLE -> "Google TV"
-                else -> "Automatic"
+                else -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.state_auto)
             }
             fun stepRemote(dir: Int) {
                 val i = (remoteOrder.indexOf(remote).coerceAtLeast(0) + dir + remoteOrder.size) % remoteOrder.size
                 remote = remoteOrder[i]; playerVm.setRemoteOverride(remote)
             }
             Stepper(
-                label = "Remote type",
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_remote_type),
                 value = remoteLabel(remote),
-                sub = "Google TV shows on-screen media + queue controls; Fire TV uses the Menu key",
+                sub = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_remote_type_sub),
                 onDec = { stepRemote(-1) },
                 onInc = { stepRemote(1) },
             )
             Toggle(
-                label = "Standalone playback", on = state.standaloneOn,
-                sub = if (state.standaloneOn) "Decode on this device — no PC required" else "Stream through the PC server",
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_standalone), on = state.standaloneOn,
+                sub = androidx.compose.ui.res.stringResource(if (state.standaloneOn) com.applemusicktv.R.string.set_standalone_on else com.applemusicktv.R.string.set_standalone_off),
                 onToggle = { vm.toggleStandalone() },
             )
           }
@@ -400,74 +446,70 @@ fun DevMenuScreen(
             // built in (so this normally reads 0); Automatic adds a Bluetooth estimate on top when a BT
             // output is live. "Extra" is your own nudge on top of all that.
             Text(
-                "Output: ${pstate.avOutputLabel}",
+                androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.av_output_fmt, pstate.avOutputLabel),
                 fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.Medium,
             )
             Text(
-                if (pstate.avSyncAuto && pstate.avOnBluetooth) "Bluetooth delay applied: +350 ms (estimated)"
-                else "Standard timing",
+                androidx.compose.ui.res.stringResource(if (pstate.avSyncAuto && pstate.avOnBluetooth) com.applemusicktv.R.string.av_bt_applied else com.applemusicktv.R.string.av_standard),
                 fontSize = 10.sp, color = Color(0xFF999999), modifier = Modifier.padding(bottom = 4.dp),
             )
             Toggle(
-                label = "Automatic",
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_av_auto),
                 on = pstate.avSyncAuto,
-                sub = if (pstate.avSyncAuto) "Adds a Bluetooth estimate on top automatically"
-                      else "Manual — only your extra below is added to the baseline",
+                sub = androidx.compose.ui.res.stringResource(if (pstate.avSyncAuto) com.applemusicktv.R.string.set_av_auto_on else com.applemusicktv.R.string.set_av_auto_off),
                 onToggle = { playerVm.setAvSyncAuto(!pstate.avSyncAuto) },
             )
             Toggle(
-                label = "Haptics to the music", on = pstate.rumbleEnabled,
-                sub = if (pstate.rumbleEnabled) "Controller or phone vibrates to the song, with a swell into every drop (R3 toggles too)" else "Off — no haptics",
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_haptics), on = pstate.rumbleEnabled,
+                sub = androidx.compose.ui.res.stringResource(if (pstate.rumbleEnabled) com.applemusicktv.R.string.set_haptics_on else com.applemusicktv.R.string.set_haptics_off),
                 onToggle = { playerVm.toggleRumble() },
             )
             if (state.advanced && pstate.rumbleEnabled) {
                 Stepper(
-                    label = "Music haptics follow",
-                    value = if (pstate.hapticFollow == "drums") "The drums" else "The beat",
-                    sub = "The beat: a steady pulse, firmer on each hit. The drums: kicks deep, snares crisp.",
+                    label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_haptics_follow),
+                    value = androidx.compose.ui.res.stringResource(if (pstate.hapticFollow == "drums") com.applemusicktv.R.string.set_haptics_drums else com.applemusicktv.R.string.set_haptics_beat),
+                    sub = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_haptics_follow_sub),
                     onDec = { playerVm.setHapticFollow(if (pstate.hapticFollow == "drums") "beat" else "drums") },
                     onInc = { playerVm.setHapticFollow(if (pstate.hapticFollow == "drums") "beat" else "drums") },
                 )
                 Stepper(
-                    label = "Music haptics strength",
+                    label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_haptics_strength),
                     value = "${pstate.hapticStrength} %",
-                    sub = "How strong the vibrations are. Android's media-vibration setting can also turn them off.",
+                    sub = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_haptics_strength_sub),
                     onDec = { playerVm.setHapticStrength(pstate.hapticStrength - 10) },
                     onInc = { playerVm.setHapticStrength(pstate.hapticStrength + 10) },
                 )
-                Text("Try the music haptics", fontSize = 12.sp, color = Color.White,
+                Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_haptics_try), fontSize = 12.sp, color = Color.White,
                     fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 10.dp, bottom = 2.dp))
-                Text("Feel each one at the strength set above.", fontSize = 10.sp, color = Color(0xFF999999),
+                Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_haptics_try_sub), fontSize = 10.sp, color = Color(0xFF999999),
                     modifier = Modifier.padding(bottom = 8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ActionBtn("Kick",  Color(0xFF3A3A3C), small = true) { playerVm.testHaptic("kick") }
-                    ActionBtn("Snare", Color(0xFF3A3A3C), small = true) { playerVm.testHaptic("snare") }
-                    ActionBtn("Note",  Color(0xFF3A3A3C), small = true) { playerVm.testHaptic("note") }
-                    ActionBtn("Drop",  Color(0xFF3A3A3C), small = true) { playerVm.testHaptic("drop") }
+                    ActionBtn(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.haptic_kick),  Color(0xFF3A3A3C), small = true) { playerVm.testHaptic("kick") }
+                    ActionBtn(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.haptic_snare), Color(0xFF3A3A3C), small = true) { playerVm.testHaptic("snare") }
+                    ActionBtn(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.haptic_note),  Color(0xFF3A3A3C), small = true) { playerVm.testHaptic("note") }
+                    ActionBtn(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.haptic_drop),  Color(0xFF3A3A3C), small = true) { playerVm.testHaptic("drop") }
                 }
             }
             if (state.advanced) Stepper(
-                label = "Extra offset", value = "${state.lyricsOffsetMs}ms",
-                sub = "Applies to lyrics, beat AND music-video lip-sync. Negative = earlier, positive = later",
+                label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_extra_offset), value = "${state.lyricsOffsetMs}ms",
+                sub = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.set_extra_offset_sub),
                 onDec = { vm.setLyricsOffset(state.lyricsOffsetMs - 10) },
                 onInc = { vm.setLyricsOffset(state.lyricsOffsetMs + 10) },
             )
           }
 
           if (cat == "Developer") {
-                SectionLabel("Account")
-                StatusChip("Bearer token", state.hasBearer, if (!state.hasBearer) "Refresh to scrape" else "Active")
-                StatusChip("Music-User-Token", state.hasMUT, state.mutSetAt?.let { "Set $it" } ?: if (!state.hasMUT) "Set via phone web server" else "Active")
-                StatusChip("Server", state.serverOk, if (state.serverOk) "Reachable" else "Unreachable — standalone")
+                SectionLabel(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.sec_account))
+                StatusChip(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.dev_bearer_token), state.hasBearer, androidx.compose.ui.res.stringResource(if (!state.hasBearer) com.applemusicktv.R.string.dev_bearer_missing else com.applemusicktv.R.string.state_active))
+                StatusChip("Music-User-Token", state.hasMUT, state.mutSetAt?.let { androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.dev_mut_set_fmt, it) } ?: androidx.compose.ui.res.stringResource(if (!state.hasMUT) com.applemusicktv.R.string.dev_mut_missing else com.applemusicktv.R.string.state_active))
+                StatusChip(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.dev_server), state.serverOk, androidx.compose.ui.res.stringResource(if (state.serverOk) com.applemusicktv.R.string.dev_server_ok else com.applemusicktv.R.string.dev_server_down))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // Sign in via an in-app Apple Music browser window — captures the token, no paste.
-                    ActionBtn("Sign In", Color(0xFF1A2233), small = true) { showSignIn = true }
-                    ActionBtn("Re-check Server", Color(0xFF1A2A1A), small = true) { vm.recheckServer(playerVm, onDone = onDataRefresh) }
-                    ActionBtn("Refresh", Color(0xFF2A2A2A), small = true) { vm.refresh(onDone = onDataRefresh) }
-                    ActionBtn("Replay Setup", Color(0xFF2A2A1A), small = true) { playerVm.resetOnboarding() }
-                    ActionBtn("Clear Token", Color(0xFF3A1A1A), small = true) { vm.clearMUT() }
-                    // Hard quit: stop playback + kill the process so the next launch is a true cold start.
-                    ActionBtn("Force Quit", Color(0xFF3A1A1A), small = true) {
+                    ActionBtn(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.dev_sign_in), Color(0xFF1A2233), small = true) { showSignIn = true }
+                    ActionBtn(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.dev_recheck_server), Color(0xFF1A2A1A), small = true) { vm.recheckServer(playerVm, onDone = onDataRefresh) }
+                    ActionBtn(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_refresh), Color(0xFF2A2A2A), small = true) { vm.refresh(onDone = onDataRefresh) }
+                    ActionBtn(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.dev_replay_setup), Color(0xFF2A2A1A), small = true) { playerVm.resetOnboarding() }
+                    ActionBtn(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.dev_clear_token), Color(0xFF3A1A1A), small = true) { vm.clearMUT() }
+                    ActionBtn(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.dev_force_quit), Color(0xFF3A1A1A), small = true) {
                         playerVm.stopPlayback()
                         android.os.Process.killProcess(android.os.Process.myPid())
                     }
@@ -487,22 +529,22 @@ fun DevMenuScreen(
                     }
                 }
 
-                SectionLabel("Connection")
+                SectionLabel(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.sec_connection))
                 if (state.webServerUrl.isNotEmpty()) {
                     Column(
                         Modifier.fillMaxWidth().background(Color(0xFF0D1F0D), RoundedCornerShape(10.dp)).padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text("PHONE WEB SERVER", fontSize = 9.sp, color = Color(0xFF6BCB77), fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                        Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.dev_phone_server_caps), fontSize = 9.sp, color = Color(0xFF6BCB77), fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                         Text(state.webServerUrl, fontSize = 15.sp, color = Color.White, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
-                        Text("Open on phone → paste Music-User-Token", fontSize = 11.sp, color = Color(0xFF557755))
+                        Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.dev_phone_server_hint), fontSize = 11.sp, color = Color(0xFF557755))
                     }
                 }
                 Column(
                     Modifier.fillMaxWidth().background(Color(0xFF1A1A1A), RoundedCornerShape(10.dp)).padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("PC SERVER", fontSize = 9.sp, color = Color(0xFF888888), fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                    Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.dev_pc_server_caps), fontSize = 9.sp, color = Color(0xFF888888), fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (pcIpEditing) {
                             // Editing: OK opened this, so the field may hold focus + IME. Done/Back closes.
@@ -514,7 +556,7 @@ fun DevMenuScreen(
                                 BasicTextField(
                                     value = pcIpDraft, onValueChange = { pcIpDraft = it }, singleLine = true,
                                     textStyle = TextStyle(color = Color.White, fontSize = 13.sp, fontFamily = FontFamily.Monospace),
-                                    cursorBrush = SolidColor(Color(0xFFFA233B)),
+                                    cursorBrush = SolidColor(Color(0xFF0091FF)),
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                     keyboardActions = KeyboardActions(onDone = { vm.setPcServerIp(pcIpDraft); pcIpEditing = false; hideIme(); vm.recheckServer(playerVm, onDone = onDataRefresh) }),
                                     modifier = Modifier.fillMaxWidth().focusRequester(pcIpFocus),
@@ -524,7 +566,7 @@ fun DevMenuScreen(
                                     },
                                 )
                             }
-                            ActionBtn("Done", Color(0xFF2A2A2A), small = true) { vm.setPcServerIp(pcIpDraft); pcIpEditing = false; hideIme(); vm.recheckServer(playerVm, onDone = onDataRefresh) }
+                            ActionBtn(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_done), Color(0xFF2A2A2A), small = true) { vm.setPcServerIp(pcIpDraft); pcIpEditing = false; hideIme(); vm.recheckServer(playerVm, onDone = onDataRefresh) }
                         } else {
                             // Idle: a plain button. Focus can land here with no IME. OK opens the editor.
                             AmClickBox(
@@ -534,30 +576,30 @@ fun DevMenuScreen(
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Text(
-                                    pcIpDraft.ifEmpty { "192.168.x.x — press to edit" },
+                                    pcIpDraft.ifEmpty { androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.dev_pc_ip_placeholder) },
                                     fontSize = 13.sp, color = if (pcIpDraft.isEmpty()) Color(0xFF666666) else Color.White,
                                     fontFamily = FontFamily.Monospace,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                                 )
                             }
                         }
-                        if (pcIpDraft.isNotEmpty()) ActionBtn("Clear", Color(0xFF3A1A1A), small = true) { pcIpDraft = ""; vm.setPcServerIp(""); vm.recheckServer(playerVm, onDone = onDataRefresh) }
+                        if (pcIpDraft.isNotEmpty()) ActionBtn(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_clear), Color(0xFF3A1A1A), small = true) { pcIpDraft = ""; vm.setPcServerIp(""); vm.recheckServer(playerVm, onDone = onDataRefresh) }
                     }
                     if (state.pcServerIp.isNotEmpty())
-                        Text("Active: ${state.pcServerIp}:3000", fontSize = 10.sp, color = Color(0xFF6BCB77), fontFamily = FontFamily.Monospace)
+                        Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.dev_pc_ip_active_fmt, state.pcServerIp), fontSize = 10.sp, color = Color(0xFF6BCB77), fontFamily = FontFamily.Monospace)
                 }
 
-                SectionLabel("Danger Zone")
-                ActionBtn("Reset App", Color(0xFF4A1414)) { confirmReset = true }
-                Text("Wipes token, pins & settings, then restarts.", fontSize = 10.sp, color = Color(0xFF775555))
+                SectionLabel(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.sec_danger_zone))
+                ActionBtn(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.dev_reset_app), Color(0xFF4A1414)) { confirmReset = true }
+                Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.dev_reset_sub), fontSize = 10.sp, color = Color(0xFF775555))
                 Spacer(Modifier.height(20.dp))
           }
 
           if (cat == "Logs") {
                 // Dedicated Logs pane — the full app + network log, remote-friendly (one scroll area).
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ActionBtn("Clear", Color(0xFF2A2A2A), small = true) { vm.clearLogs() }
-                    Text("App (grey/colour) + network (blue), newest first", fontSize = 11.sp, color = Color(0xFF777777))
+                    ActionBtn(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_clear), Color(0xFF2A2A2A), small = true) { vm.clearLogs() }
+                    Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.logs_legend), fontSize = 11.sp, color = Color(0xFF777777))
                 }
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().height(560.dp)
@@ -576,7 +618,7 @@ fun DevMenuScreen(
                             }, lineHeight = 13.sp)
                     }
                 }
-                SectionLabel("Bug Report")
+                SectionLabel(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.sec_bug_report))
                 BugReportRow(state.webServerUrl)
                 Spacer(Modifier.height(20.dp))
           }
@@ -590,11 +632,11 @@ fun DevMenuScreen(
                 Modifier.width(360.dp).background(Color(0xFF1C1C1E), RoundedCornerShape(14.dp)).padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text("Reset App?", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                Text("This erases your token, pins and all settings, then closes the app.", fontSize = 12.sp, color = Color(0xFF999999))
+                Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.dev_reset_confirm_title), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.dev_reset_confirm_body), fontSize = 12.sp, color = Color(0xFF999999))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ActionBtn("Cancel", Color(0xFF2A2A2A)) { confirmReset = false }
-                    ActionBtn("Reset", Color(0xFFB22222)) {
+                    ActionBtn(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_cancel), Color(0xFF2A2A2A)) { confirmReset = false }
+                    ActionBtn(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_reset), Color(0xFFB22222)) {
                         val am = ctx.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
                         am.clearApplicationUserData()
                     }
@@ -613,8 +655,8 @@ private fun PhoneServerRow(webServerUrl: String, playerVm: PlayerViewModel) {
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Phone web server", fontSize = 15.sp, color = Color.White, fontWeight = FontWeight.Medium)
-                Text(if (enabled) "On — reachable on your network" else "Off", fontSize = 10.sp, color = Color(0xFF777777))
+                Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.phone_srv_title), fontSize = 15.sp, color = Color.White, fontWeight = FontWeight.Medium)
+                Text(androidx.compose.ui.res.stringResource(if (enabled) com.applemusicktv.R.string.phone_srv_on else com.applemusicktv.R.string.state_off), fontSize = 10.sp, color = Color(0xFF777777))
             }
             // Toggle to turn the :8080 page on/off (it's on by default).
             AmClickBox(
@@ -623,16 +665,16 @@ private fun PhoneServerRow(webServerUrl: String, playerVm: PlayerViewModel) {
                 containerColor = if (enabled) Color(0xFF34C759) else Color(0xFF3A3A3C),
                 focusedColor = if (enabled) Color(0xFF4AD866) else Color(0xFF5A5A5C),
             ) {
-                Text(if (enabled) "On" else "Off", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                Text(androidx.compose.ui.res.stringResource(if (enabled) com.applemusicktv.R.string.state_on else com.applemusicktv.R.string.state_off), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             }
         }
         if (enabled && webServerUrl.isNotEmpty()) {
-            Text("Open on your phone to set the token and change settings:", fontSize = 10.sp, color = Color(0xFF777777))
+            Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.phone_srv_open_hint), fontSize = 10.sp, color = Color(0xFF777777))
             Text(webServerUrl, fontSize = 15.sp, color = Color(0xFF6BCB77),
                 fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
         } else if (enabled) {
-            Text("Connect to Wi-Fi to expose the phone page.", fontSize = 10.sp, color = Color(0xFF777777))
+            Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.phone_srv_wifi), fontSize = 10.sp, color = Color(0xFF777777))
         }
     }
 }
@@ -643,15 +685,15 @@ private fun BugReportRow(webServerUrl: String) {
         Modifier.fillMaxWidth().background(Color(0xFF161618), RoundedCornerShape(10.dp)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text("Bug report / logs", fontSize = 15.sp, color = Color.White, fontWeight = FontWeight.Medium)
+        Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.bug_report_title), fontSize = 15.sp, color = Color.White, fontWeight = FontWeight.Medium)
         if (webServerUrl.isNotEmpty()) {
-            Text("On your phone open:", fontSize = 10.sp, color = Color(0xFF777777))
+            Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.bug_report_open), fontSize = 10.sp, color = Color(0xFF777777))
             Text("$webServerUrl/report", fontSize = 13.sp, color = Color(0xFF6BCB77),
                 fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
-            Text("Downloads a text file with app version, device, the last crash and recent logs.",
+            Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.bug_report_sub),
                 fontSize = 10.sp, color = Color(0xFF777777))
         } else {
-            Text("Connect to Wi-Fi to expose the report page.", fontSize = 10.sp, color = Color(0xFF777777))
+            Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.bug_report_wifi), fontSize = 10.sp, color = Color(0xFF777777))
         }
     }
 }
@@ -688,7 +730,7 @@ private fun UpdatesSection(initialUpdate: UpdateInfo? = null) {
         }
         // Park across a possible recreation: remember we owe an install, keep the APK on disk.
         prefs().edit().putBoolean("pending_install", true).apply()
-        status = "Allow installs from this app, then come back"
+        status = com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.upd_allow_grant)
         val pkgUri = android.net.Uri.parse("package:${ctx.packageName}")
         // The per-app screen isn't always present on Fire OS; fall back to the generic intent rather
         // than throwing ActivityNotFoundException at someone who was only trying to update.
@@ -719,14 +761,14 @@ private fun UpdatesSection(initialUpdate: UpdateInfo? = null) {
 
     fun runCheck() {
         if (checking) return
-        checking = true; status = "Checking GitHub…"; update = null
+        checking = true; status = com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.upd_checking_gh); update = null
         scope.launch {
             val res = UpdateChecker.check(beta)
             checking = false
             res.onSuccess { info ->
-                if (info == null) status = "You're on the latest version"
+                if (info == null) status = com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.upd_latest)
                 else { update = info; status = null }
-            }.onFailure { status = "Check failed — no connection?" }
+            }.onFailure { status = com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.upd_check_failed) }
         }
     }
 
@@ -736,21 +778,21 @@ private fun UpdatesSection(initialUpdate: UpdateInfo? = null) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("App version", fontSize = 15.sp, color = Color.White, fontWeight = FontWeight.Medium)
+                Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.upd_app_version), fontSize = 15.sp, color = Color.White, fontWeight = FontWeight.Medium)
                 Text(
                     status ?: "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE} · ${BuildConfig.GIT_SHA})",
                     fontSize = 10.sp, color = Color(0xFF777777), modifier = Modifier.padding(top = 2.dp),
                 )
             }
             if (update == null && progress < 0f) {
-                ActionBtn(if (checking) "Checking…" else "Check for Updates", Color(0xFF1C1C2E), small = true) { runCheck() }
+                ActionBtn(androidx.compose.ui.res.stringResource(if (checking) com.applemusicktv.R.string.upd_checking else com.applemusicktv.R.string.upd_check_btn), Color(0xFF1C1C2E), small = true) { runCheck() }
             }
         }
 
         // Opt into prerelease builds. Re-checks immediately so the result reflects the channel.
         Toggle(
-            label = "Beta updates", on = beta,
-            sub = if (beta) "Includes prerelease builds" else "Stable releases only",
+            label = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.upd_beta), on = beta,
+            sub = androidx.compose.ui.res.stringResource(if (beta) com.applemusicktv.R.string.upd_beta_on else com.applemusicktv.R.string.upd_beta_off),
             onToggle = {
                 beta = !beta
                 com.applemusicktv.util.UpdatePreferences.setBeta(ctx, beta)
@@ -761,7 +803,7 @@ private fun UpdatesSection(initialUpdate: UpdateInfo? = null) {
         // An update is available → show version, notes and a download button.
         update?.let { info ->
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Update available: v${info.version}", fontSize = 13.sp, color = Color(0xFF6BCB77), fontWeight = FontWeight.SemiBold)
+                Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.upd_available_fmt, info.version), fontSize = 13.sp, color = Color(0xFF6BCB77), fontWeight = FontWeight.SemiBold)
                 if (info.notes.isNotEmpty())
                     Text(info.notes.take(400), fontSize = 10.sp, color = Color(0xFF999999), lineHeight = 14.sp)
                 // Install when the process-scope download finishes; show an error if it failed. These
@@ -770,20 +812,20 @@ private fun UpdatesSection(initialUpdate: UpdateInfo? = null) {
                     UpdateChecker.consumeDownloaded()?.let { installOrRequestGrant(it) }
                 }
                 LaunchedEffect(dlFailed) {
-                    if (dlFailed) { status = "Download failed"; update = null; UpdateChecker.downloadFailed.value = false }
+                    if (dlFailed) { status = com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.upd_dl_failed); update = null; UpdateChecker.downloadFailed.value = false }
                 }
                 if (progress < 0f) {
                     val mb = if (info.sizeBytes > 0) " · %.1f MB".format(info.sizeBytes / 1024f / 1024f) else ""
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        ActionBtn("Download & Install$mb", Color(0xFF14351F)) {
+                        ActionBtn(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.upd_dl_install) + mb, Color(0xFF14351F)) {
                             UpdateChecker.startDownload(ctx, info)
                         }
                     }
                 } else {
-                    Text("Downloading… ${(progress * 100).toInt()}%", fontSize = 12.sp, color = Color.White)
+                    Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.upd_downloading_fmt, (progress * 100).toInt()), fontSize = 12.sp, color = Color.White)
                     Box(Modifier.fillMaxWidth().height(6.dp).background(Color(0xFF2A2A2C), RoundedCornerShape(50))) {
                         Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(6.dp)
-                            .background(Color(0xFFFA233B), RoundedCornerShape(50)))
+                            .background(Color(0xFF0091FF), RoundedCornerShape(50)))
                     }
                 }
             }
@@ -793,30 +835,29 @@ private fun UpdatesSection(initialUpdate: UpdateInfo? = null) {
 
 /** Calm / Normal / Strong / Crazy for the beat-reaction multiplier. */
 internal fun intensityLabel(f: Float): String = when {
-    f < 0.8f -> "Calm"
-    f < 1.5f -> "Normal"
-    f < 2.5f -> "Strong"
-    else     -> "Crazy"
+    f < 0.8f -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.int_calm)
+    f < 1.5f -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.int_normal)
+    f < 2.5f -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.int_strong)
+    else     -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.int_crazy)
 }
 
 internal fun orbSpeedLabel(f: Float): String = when {
-    f < 0.85f -> "Slow"
-    f < 1.3f  -> "Normal"
-    else      -> "Fast"
+    f < 0.85f -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.speed_slow)
+    f < 1.3f  -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.speed_normal)
+    else      -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.speed_fast)
 }
 
 internal fun cacheLabel(bytes: Long): String = when {
-    bytes <= 0L -> "Off"
-    // OPTIONS uses 1000*MB / 2000*MB (MB = 1024²), so label those as 1 GB / 2 GB.
+    bytes <= 0L -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.state_off)
     bytes >= 1000L * 1024 * 1024 -> "${bytes / (1000L * 1024 * 1024)} GB"
     else -> "${bytes / (1024 * 1024)} MB"
 }
 
 internal fun lyricsScaleLabel(f: Float): String = when {
-    f < 1.1f  -> "Small"
-    f < 1.4f  -> "Normal"
-    f < 1.8f  -> "Large"
-    else      -> "Huge"
+    f < 1.1f  -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.size_small)
+    f < 1.4f  -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.size_normal)
+    f < 1.8f  -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.size_large)
+    else      -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.size_huge)
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -832,7 +873,7 @@ private fun Stepper(label: String, value: String, sub: String, onDec: () -> Unit
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             StepBtn("−", onDec)
-            Text(value, fontSize = 15.sp, color = Color(0xFFFA233B), fontFamily = FontFamily.Monospace,
+            Text(value, fontSize = 15.sp, color = Color(0xFF0091FF), fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.SemiBold, modifier = Modifier.widthIn(min = 70.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             StepBtn("+", onInc)
         }
@@ -845,7 +886,7 @@ private fun StepBtn(sym: String, onClick: () -> Unit) {
         onClick = onClick,
         shape = RoundedCornerShape(8.dp),
         containerColor = Color(0xFF2A2A2C),
-        focusedColor = Color(0xFFFA233B),
+        focusedColor = Color(0xFF0091FF),
         focusedScale = 1.12f,
         modifier = Modifier.size(38.dp),
     ) {
@@ -874,7 +915,7 @@ private fun Toggle(label: String, on: Boolean, sub: String, enabled: Boolean = t
             }
             Box(
                 Modifier.width(56.dp).height(30.dp)
-                    .background(if (on) Color(0xFFFA233B) else Color(0xFF3A3A3C), RoundedCornerShape(50)),
+                    .background(if (on) Color(0xFF0091FF) else Color(0xFF3A3A3C), RoundedCornerShape(50)),
                 contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
             ) {
                 Box(Modifier.padding(3.dp).size(24.dp).background(Color.White, RoundedCornerShape(50)))
@@ -914,7 +955,7 @@ private fun SectionLabel(text: String) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(Modifier.width(3.dp).height(14.dp).background(Color(0xFFFA233B), RoundedCornerShape(50)))
+        Box(Modifier.width(3.dp).height(14.dp).background(Color(0xFF0091FF), RoundedCornerShape(50)))
         Text(text.uppercase(), fontSize = 11.sp, color = Color(0xFF9A9A9A),
             fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
     }

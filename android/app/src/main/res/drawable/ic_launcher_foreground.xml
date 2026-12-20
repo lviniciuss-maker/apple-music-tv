@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <group
+        android:translateX="19.2"
+        android:translateY="17.6"
+        android:scaleX="0.71"
+        android:scaleY="0.71">
+
+        <!-- Subtle drop shadow for Liquid Glass depth -->
+        <group android:translateY="2.0">
+            <path
+                android:fillColor="#2E001A5C"
+                android:pathData="M78.0,13.6 L36.4,22.2 C34.9,22.5 34.0,23.8 34.0,25.3 L34.0,69.6 C32.0,68.2 29.4,67.6 26.6,68.2 C20.4,69.4 16.0,74.6 16.8,79.9 C17.6,85.2 23.2,88.6 29.4,87.4 C36.2,86.1 42.4,80.9 42.4,75.2 L42.4,34.6 L72.0,28.5 L72.0,62.0 C70.0,60.6 67.4,60.0 64.6,60.6 C58.4,61.8 54.0,67.0 54.8,72.3 C55.6,77.6 61.2,81.0 67.4,79.8 C74.2,78.5 80.4,73.3 80.4,67.6 L80.4,16.1 C80.4,14.4 79.4,13.3 78.0,13.6 Z" />
+        </group>
+
+        <!-- Crisp white Apple Music double eighth-note -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M78.0,13.6 L36.4,22.2 C34.9,22.5 34.0,23.8 34.0,25.3 L34.0,69.6 C32.0,68.2 29.4,67.6 26.6,68.2 C20.4,69.4 16.0,74.6 16.8,79.9 C17.6,85.2 23.2,88.6 29.4,87.4 C36.2,86.1 42.4,80.9 42.4,75.2 L42.4,34.6 L72.0,28.5 L72.0,62.0 C70.0,60.6 67.4,60.0 64.6,60.6 C58.4,61.8 54.0,67.0 54.8,72.3 C55.6,77.6 61.2,81.0 67.4,79.8 C74.2,78.5 80.4,73.3 80.4,67.6 L80.4,16.1 C80.4,14.4 79.4,13.3 78.0,13.6 Z" />
+    </group>
+</vector>

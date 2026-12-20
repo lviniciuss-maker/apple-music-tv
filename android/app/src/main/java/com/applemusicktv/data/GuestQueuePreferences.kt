@@ -19,6 +19,20 @@ enum class GuestLevel(val label: String, val hint: String) {
     val canAdd: Boolean get() = ordinal >= ADD.ordinal
     val canReorder: Boolean get() = ordinal >= REORDER.ordinal
     val canTransport: Boolean get() = ordinal >= TRANSPORT.ordinal
+
+    fun localizedLabel(): String = when (this) {
+        OFF -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.guest_level_off)
+        ADD -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.guest_level_add)
+        REORDER -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.guest_level_reorder)
+        TRANSPORT -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.guest_level_transport)
+    }
+
+    fun localizedHint(): String = when (this) {
+        OFF -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.guest_level_off_hint)
+        ADD -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.guest_level_add_hint)
+        REORDER -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.guest_level_reorder_hint)
+        TRANSPORT -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.guest_level_transport_hint)
+    }
 }
 
 /**

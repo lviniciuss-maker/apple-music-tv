@@ -285,11 +285,11 @@ internal class ScrollManager(
          * frequency than the default 1Hz makes the move noticeably longer and gentler than the
          * plain eased glide — the whole point of the toggle being on.
          */
-        const val SMOOTH_SCROLL_FREQUENCY = 0.7f
+        const val SMOOTH_SCROLL_FREQUENCY = 0.95f
         const val SMOOTH_SCROLL_DAMPING = 1f
         /** The spring is done once this close (px) to the goal and moving slower than this per frame. */
-        const val SMOOTH_SCROLL_SETTLE_PX = 0.25f
-        const val SMOOTH_SCROLL_SETTLE_SPEED = 0.05f
+        const val SMOOTH_SCROLL_SETTLE_PX = 0.10f
+        const val SMOOTH_SCROLL_SETTLE_SPEED = 0.02f
         /** A long frame steps the spring at most this far, so a stall doesn't finish the move in one jump. */
         const val MAX_SPRING_STEP_S = 0.05f
     }

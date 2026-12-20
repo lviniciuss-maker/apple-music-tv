@@ -294,7 +294,7 @@ class MusicVideoViewModel @Inject constructor(
                 val bearer = appleClient.getBearer()
                 val mut = mutPrefs.getMUT()
                 if (bearer.isEmpty() || mut.isEmpty()) {
-                    _state.value = _state.value.copy(loading = false, error = "Sign-in required")
+                    _state.value = _state.value.copy(loading = false, error = com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.mv_signin_required))
                     return@launch
                 }
                 // PROXY PATH: server decrypts to a plain MP4 → non-secure decoder → no bleed. Skip the
@@ -345,7 +345,7 @@ class MusicVideoViewModel @Inject constructor(
             } catch (e: Exception) {
                 Log.e("AMMV", "MV load failed: ${e.message}", e)
                 mvLog("load FAILED: ${e.javaClass.simpleName}: ${e.message}")
-                _state.value = _state.value.copy(loading = false, error = e.message ?: "Failed to load video")
+                _state.value = _state.value.copy(loading = false, error = e.message ?: com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.mv_load_failed))
             }
         }
     }
@@ -595,7 +595,7 @@ class MusicVideoViewModel @Inject constructor(
                                 // authenticating HDCP, so Apple blocks protected HD (not app-fixable).
                                 android.widget.Toast.makeText(
                                     context,
-                                    "HDCP Error — display link isn't protected, so HD is blocked. Playing ${lower}p.",
+                                    com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.mv_hdcp_toast_fmt, lower),
                                     android.widget.Toast.LENGTH_LONG,
                                 ).show()
                             } else {
@@ -615,14 +615,14 @@ class MusicVideoViewModel @Inject constructor(
                             playItem(curMvId!!, curTitle, curArtist)
                             return
                         }
-                        _state.value = _state.value.copy(loading = false, error = error.message ?: "Playback failed")
+                        _state.value = _state.value.copy(loading = false, error = error.message ?: com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.mv_playback_failed))
                     }
                     override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) {
                         _cues.value = cueGroup.cues
                         Log.i("AMMVsub", "cues=${cueGroup.cues.size} text=${cueGroup.cues.firstOrNull()?.text}")
                     }
                     override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
-                        val subs = mutableListOf(SubtitleOption("Off", -1))
+                        val subs = mutableListOf(SubtitleOption(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.state_off), -1))
                         var subSel = -1; var si = 0
                         val auds = mutableListOf<SubtitleOption>()
                         var audSel = 0; var ai = 0
@@ -630,13 +630,13 @@ class MusicVideoViewModel @Inject constructor(
                             when (group.type) {
                                 C.TRACK_TYPE_TEXT -> for (t in 0 until group.length) {
                                     val fmt = group.getTrackFormat(t)
-                                    subs.add(SubtitleOption(fmt.label ?: fmt.language?.uppercase() ?: "Subtitles", si))
+                                    subs.add(SubtitleOption(fmt.label ?: fmt.language?.uppercase() ?: com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.mv_subtitles), si))
                                     if (group.isTrackSelected(t)) subSel = si
                                     si++
                                 }
                                 C.TRACK_TYPE_AUDIO -> for (t in 0 until group.length) {
                                     val fmt = group.getTrackFormat(t)
-                                    auds.add(SubtitleOption(langName(fmt.language) ?: fmt.label ?: "Audio ${ai + 1}", ai))
+                                    auds.add(SubtitleOption(langName(fmt.language) ?: fmt.label ?: com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.mv_audio_num_fmt, ai + 1), ai))
                                     if (group.isTrackSelected(t)) audSel = ai
                                     ai++
                                 }

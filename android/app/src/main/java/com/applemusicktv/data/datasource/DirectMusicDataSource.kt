@@ -139,7 +139,7 @@ class DirectMusicDataSource @Inject constructor(private val api: DirectAppleApi)
 
     // Genre/mood/decade grid — three editorial rooms of apple-curators. Mirrors the proxy.
     suspend fun getCategories(): List<CategorySectionDto> {
-        val rooms = listOf("Genres" to "6456176470", "Moods & Activities" to "6456176472", "Decades" to "6456176471")
+        val rooms = listOf(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.cat_genres) to "6456176470", com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.cat_moods) to "6456176472", com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.cat_decades) to "6456176471")
         val drop = Regex("rewind|replay|year in|wrapped", RegexOption.IGNORE_CASE)
         return rooms.mapNotNull { (title, room) ->
             val items = runCatching {
@@ -170,7 +170,7 @@ class DirectMusicDataSource @Inject constructor(private val api: DirectAppleApi)
             ?.let { groupingSections(it) } ?: emptyList()
         if (sections.isEmpty()) {
             val items = cur.relationships?.playlists?.data?.mapNotNull(::edItemToAlbumDto).orEmpty()
-            if (items.isNotEmpty()) sections = listOf(HomeSection("Playlists", items))
+            if (items.isNotEmpty()) sections = listOf(HomeSection(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.lib_playlists), items))
         }
         val ea = cur.attributes?.editorialArtwork
         val hero = resolveArt(ea?.superHeroWide?.url ?: ea?.brandLogo?.url ?: cur.attributes?.artwork?.url, 1600)
@@ -236,7 +236,7 @@ class DirectMusicDataSource @Inject constructor(private val api: DirectAppleApi)
             if (kind != "326" && kind != "327") return@mapNotNull null
             val title = k.attributes?.name ?: k.attributes?.title ?: return@mapNotNull null
             // Radio: "Watch Interviews" uploaded-videos 404 on download — drop it (matches proxy).
-            if (id == RADIO_GROUPING_ID && title == "Watch Interviews") return@mapNotNull null
+            if (id == RADIO_GROUPING_ID && (title == "Watch Interviews" || title.contains("entrevistas", ignoreCase = true))) return@mapNotNull null
             val contents = k.relationships?.contents?.data ?: emptyList()
             val types = contents.map { it.type }.toSet()
             if (types.isNotEmpty() && types.all { it == "music-videos" || it == "uploaded-videos" }) {
@@ -248,7 +248,7 @@ class DirectMusicDataSource @Inject constructor(private val api: DirectAppleApi)
             }
         }
         val allSections = if (live != null) listOf(live) + sections else sections
-        val title = if (id == RADIO_GROUPING_ID) "Radio" else (g.attributes?.title ?: g.attributes?.name ?: "")
+        val title = if (id == RADIO_GROUPING_ID) com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.tab_radio) else (g.attributes?.title ?: g.attributes?.name ?: "")
         return MultiRoomDto(id = id, title = title, sections = allSections)
     }
 
@@ -309,7 +309,7 @@ class DirectMusicDataSource @Inject constructor(private val api: DirectAppleApi)
         val recs = api.recommendations()
         val sections = mutableListOf<Pair<String, List<AlbumDto>>>()
         for (rec in recs.data) {
-            val title = rec.attributes?.title?.stringForDisplay?.takeIf { it.isNotEmpty() } ?: "For You"
+            val title = rec.attributes?.title?.stringForDisplay?.takeIf { it.isNotEmpty() } ?: com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.shelf_for_you)
             val items = rec.relationships?.contents?.data
                 ?.mapNotNull { item -> item.takeIf { it.attributes != null }?.toAlbumDto() }
                 ?: emptyList()
@@ -318,7 +318,7 @@ class DirectMusicDataSource @Inject constructor(private val api: DirectAppleApi)
         // Recently added
         val recent = api.recentlyAdded(20).data
             .mapNotNull { it.takeIf { i -> i.attributes != null }?.toAlbumDto() }
-        if (recent.isNotEmpty()) sections.add("Recently Added" to recent)
+        if (recent.isNotEmpty()) sections.add(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.shelf_recently_added) to recent)
         sections
     }
 

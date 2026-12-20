@@ -215,7 +215,7 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, onSeeAll: (() ->
         )
         if (onSeeAll != null) {
             Text(
-                text = "See All",
+                text = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_see_all),
                 color = AmTokens.Color.Accent,
                 fontSize = AmTokens.Type.SubtitleSize,
                 fontWeight = AmTokens.Type.TitleWeight,
@@ -371,9 +371,9 @@ fun AmMenuItem(label: String, modifier: Modifier = Modifier, destructive: Boolea
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             if (glyph != null) Box(Modifier.width(22.dp), contentAlignment = Alignment.Center) {
-                Icon(glyph, size = 17.dp, color = if (destructive) Color(0xFFFA233B) else Color(0xFFB0B0B4))
+                Icon(glyph, size = 17.dp, color = if (destructive) Color(0xFFFF453A) else Color(0xFFB0B0B4))
             }
-            Text(label, fontSize = 15.sp, color = if (destructive) Color(0xFFFA233B) else Color.White)
+            Text(label, fontSize = 15.sp, color = if (destructive) Color(0xFFFF453A) else Color.White)
         }
     }
 }
@@ -509,22 +509,31 @@ fun CardContextMenu(
     )
     val pinned = pinsVm.isPinned(pinType, item.id)
     if (addTo) { AddToDialog(playerVm, song, onDismiss = { addTo = false; onDismiss() }); return }
+    val sPin = androidx.compose.ui.res.stringResource(if (pinned) com.applemusicktv.R.string.action_unpin else com.applemusicktv.R.string.action_pin)
+    val sPlayNext = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_play_next)
+    val sAddQueue = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_add_to_queue)
+    val sAddTo = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_add_to_ellipsis)
+    val sLove = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_love)
+    val sDislike = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_dislike)
+    val sGoArtist = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_go_to_artist)
+    val sGoAlbum = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_go_to_album)
+    val sOpen = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_open)
     val actions = buildList {
-        add(AmMenuAction(if (pinned) "Unpin" else "Pin", Glyph.PIN) { pinsVm.togglePin(pinItem); onDismiss() })
+        add(AmMenuAction(sPin, Glyph.PIN) { pinsVm.togglePin(pinItem); onDismiss() })
         if (isSong || isVideo) {
-            add(AmMenuAction("Play Next", Glyph.PLAY_NEXT) { playerVm.playNext(song); onDismiss() })
-            add(AmMenuAction("Add to Queue", Glyph.QUEUE_ADD) { playerVm.addToQueue(song); onDismiss() })
-            if (isSong) add(AmMenuAction("Add to…", Glyph.ADD_TO) { addTo = true })
+            add(AmMenuAction(sPlayNext, Glyph.PLAY_NEXT) { playerVm.playNext(song); onDismiss() })
+            add(AmMenuAction(sAddQueue, Glyph.QUEUE_ADD) { playerVm.addToQueue(song); onDismiss() })
+            if (isSong) add(AmMenuAction(sAddTo, Glyph.ADD_TO) { addTo = true })
             if (isSong) {
-                add(AmMenuAction("Love", Glyph.STAR) { playerVm.rateSong(song, 1); onDismiss() })
-                add(AmMenuAction("Dislike", Glyph.CLOSE) { playerVm.rateSong(song, -1); onDismiss() })
+                add(AmMenuAction(sLove, Glyph.STAR) { playerVm.rateSong(song, 1); onDismiss() })
+                add(AmMenuAction(sDislike, Glyph.CLOSE) { playerVm.rateSong(song, -1); onDismiss() })
             }
         }
         if (showGoToArtist) artistId?.takeIf { it.isNotBlank() }?.let { aid ->
-            add(AmMenuAction("Go to Artist", Glyph.ARTIST) { onArtist(aid); onDismiss() })
+            add(AmMenuAction(sGoArtist, Glyph.ARTIST) { onArtist(aid); onDismiss() })
         }
-        if (isSong) add(AmMenuAction("Go to Album", Glyph.ALBUM) { onAlbum(albumId ?: item.id); onDismiss() })
-        if (!isSong && !isVideo) add(AmMenuAction("Open", Glyph.ALBUM) { onAlbum(item.id); onDismiss() })
+        if (isSong) add(AmMenuAction(sGoAlbum, Glyph.ALBUM) { onAlbum(albumId ?: item.id); onDismiss() })
+        if (!isSong && !isVideo) add(AmMenuAction(sOpen, Glyph.ALBUM) { onAlbum(item.id); onDismiss() })
     }
     AmContextMenu(
         title = item.title,

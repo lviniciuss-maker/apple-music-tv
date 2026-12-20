@@ -32,13 +32,14 @@ private fun bgColor(hex: String?, fallback: Long = 0xFF1A1A1E): Color {
 }
 
 /** The small uppercase label above a spotlight card, derived from the item type (Apple's own). */
+@Composable
 private fun spotlightLabel(album: Album): String = when {
     album.tagline?.isNotBlank() == true -> album.tagline!!.uppercase()
-    album.type == "playlists" -> "UPDATED PLAYLIST"
-    album.type == "stations" || album.id.startsWith("ra.") -> "NEW RADIO SHOW"
-    album.type == "songs" -> "NEW SONG"
-    album.type == "music-videos" -> "NEW VIDEO"
-    else -> "NEW ALBUM"
+    album.type == "playlists" -> androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.spotlight_updated_playlist)
+    album.type == "stations" || album.id.startsWith("ra.") -> androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.spotlight_new_radio_show)
+    album.type == "songs" -> androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.spotlight_new_song)
+    album.type == "music-videos" -> androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.spotlight_new_video)
+    else -> androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.spotlight_new_album)
 }
 
 /**

@@ -62,12 +62,12 @@ class PlaybackNotificationService : Service() {
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .addAction(action(android.R.drawable.ic_media_previous, "Previous", ACTION_PREV))
+            .addAction(action(android.R.drawable.ic_media_previous, com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.action_previous), ACTION_PREV))
             .addAction(
-                if (s.isPlaying) action(android.R.drawable.ic_media_pause, "Pause", ACTION_TOGGLE)
-                else action(android.R.drawable.ic_media_play, "Play", ACTION_TOGGLE),
+                if (s.isPlaying) action(android.R.drawable.ic_media_pause, com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.action_pause), ACTION_TOGGLE)
+                else action(android.R.drawable.ic_media_play, com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.action_play), ACTION_TOGGLE),
             )
-            .addAction(action(android.R.drawable.ic_media_next, "Next", ACTION_NEXT))
+            .addAction(action(android.R.drawable.ic_media_next, com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.action_next), ACTION_NEXT))
 
         s.art?.let { b.setLargeIcon(it) }
 
@@ -95,7 +95,7 @@ class PlaybackNotificationService : Service() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Now Playing", NotificationManager.IMPORTANCE_LOW).apply {
+                NotificationChannel(CHANNEL, com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.tab_now_playing), NotificationManager.IMPORTANCE_LOW).apply {
                     setShowBadge(false)
                     lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 },

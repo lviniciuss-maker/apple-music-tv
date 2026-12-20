@@ -17,7 +17,6 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Metadata
-import androidx.media3.extractor.metadata.icy.IcyInfo
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -86,22 +85,43 @@ private const val CAPTURE_PCM = false
 /**
  * What the Now Playing screen draws behind the card.
  *
- * - [DYNAMIC]: the drifting, album-coloured beat blobs (default).
+ * - [LAVALAMP]: blurred album artwork backdrop (default).
+ * - [DYNAMIC]: the drifting, album-coloured beat blobs.
  * - [PROJECTOR]: the same blobs pulled to the centre on true black, dissolved to black on every
  *   edge, so a projected image has no visible boundary. Halo brightness stays constant with the
  *   beat — only size moves — so the black never pumps.
  * - [BLACK]: plain black, no blobs, no beat.
  */
 enum class NowPlayingBackground(val label: String) {
-    DYNAMIC("Dynamic"),
     LAVALAMP("Lava Lamp"),
+    DYNAMIC("Dynamic"),
     PROJECTOR("Projector"),
     BLACK("Black"),
     ;
 
+    fun localizedLabel(): String = when (this) {
+        LAVALAMP -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.bg_lavalamp)
+        DYNAMIC -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.bg_dynamic)
+        PROJECTOR -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.bg_projector)
+        BLACK -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.bg_black)
+    }
+
     companion object {
         fun fromName(name: String?): NowPlayingBackground =
-            entries.firstOrNull { it.name == name } ?: DYNAMIC
+            entries.firstOrNull { it.name == name } ?: LAVALAMP
+    }
+}
+
+/** Resolution / bitrate cap for 1x1 animated album covers on TV. */
+enum class MotionArtworkQuality(val label: String, val maxSize: Int, val maxBitrate: Int) {
+    Q540("540p", 540, 1_800_000),
+    Q720("720p", 720, 3_500_000),
+    Q1080("1080p", 1080, 8_000_000),
+    ;
+
+    companion object {
+        fun fromName(name: String?): MotionArtworkQuality =
+            entries.firstOrNull { it.name == name } ?: Q720
     }
 }
 
@@ -194,10 +214,12 @@ data class PlayerState(
      *  this to fade the OUTGOING song's lyrics out the instant the crossfade starts, instead of
      *  leaving them scrolling until the midpoint display flip. */
     val crossfadeActive:  Boolean         = false,
-    /** Idle minutes before the ambient screensaver; 0 = off. */
-    val screensaverTimeoutMin: Int        = 10,
+    /** Idle minutes before the ambient screensaver; 0 = off (default). */
+    val screensaverTimeoutMin: Int        = 0,
     /** What's drawn behind the Now Playing card. */
-    val nowPlayingBackground: NowPlayingBackground = NowPlayingBackground.DYNAMIC,
+    val nowPlayingBackground: NowPlayingBackground = NowPlayingBackground.LAVALAMP,
+    /** Now Playing layout: true = Tablet diffused cover (default), false = Classic square cover. */
+    val tabletDiffuseMode: Boolean = true,
     /**
      * When true, the beat blobs keep running once the screensaver kicks in. Off by default: the
      * screensaver drops to plain black so the extra motion doesn't linger overnight.
@@ -207,9 +229,10 @@ data class PlayerState(
     val showNowPlayingInfo: Boolean = true,
     /** Lock-screen / notification-shade media controls ("live activity"). Default ON. */
     val mediaNotification: Boolean = true,
-    /** Animated album art. A whole second video decoder — default OFF: it's the biggest per-session
-     *  footprint on this Fire TV and the source of the surface errors. Opt in if the device can take it. */
-    val motionArtworkEnabled: Boolean = false,
+    /** Animated 1x1 album art. Default ON; automatically bypassed in Low Power / Reduce Motion. */
+    val motionArtworkEnabled: Boolean = true,
+    /** Resolution cap for 1x1 animated album art: 540p, 720p (default), or 1080p. */
+    val motionArtworkQuality: MotionArtworkQuality = MotionArtworkQuality.Q720,
     val rumbleEnabled: Boolean = false,
     /** Haptic intensity, percent (0..200). 100 = the tuned default. */
     val hapticStrength: Int = 100,
@@ -247,6 +270,21 @@ data class PlayerState(
     val backgroundPlayEnabled: Boolean    = true,
     /** True while the activity is in Picture-in-Picture (renders the minimal PiP view). */
     val isInPip:          Boolean         = false,
+    /** Real decoded audio metadata from ExoPlayer's active audioFormat (null until STATE_READY). */
+    val audioQuality:     AudioQualityInfo? = null,
+)
+
+/** Real decoded audio metadata captured from ExoPlayer's active audioFormat. */
+data class AudioQualityInfo(
+    val codec: String,
+    val bitrateKbps: Int = 0,
+    val sampleRateKhz: Float = 0f,
+    val channels: Int = 2,
+    val isLossless: Boolean = false,
+    val isHiResLossless: Boolean = false,
+    val isDolbyAtmos: Boolean = false,
+    val isLive: Boolean = false,
+    val isDirect: Boolean = false,
 )
 
 /** Hidden LYRICS baseline: the Fire TV shows the lyric line ~200 ms before you hear the word even over
@@ -266,6 +304,7 @@ val TRANSLATE_LANGS: List<Pair<String, String>> = listOf(
 )
 
 @HiltViewModel
+@OptIn(UnstableApi::class)
 class PlayerViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repo: MusicRepository,
@@ -340,13 +379,11 @@ class PlayerViewModel @Inject constructor(
         if (!next) rumble.stop()
         toast(if (next) {
             when {
-                rumble.hasGamepadRumble() -> "Haptics on"
-                rumble.hasAnyMotor() -> "Haptics on (using device vibration)"
-                // Controller present but the OS exposes no motor (PS pad on Android 11), and no device
-                // vibrator — so nothing will actually buzz here. Say so instead of promising vibration.
-                else -> "Haptics on — but no vibration motor found on this device/controller"
+                rumble.hasGamepadRumble() -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_haptics_on)
+                rumble.hasAnyMotor() -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_haptics_device)
+                else -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_haptics_no_motor)
             }
-        } else "Haptics off")
+        } else com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_haptics_off))
     }
 
     /** Haptic strength 0..200% (slider/stepper in Settings). */
@@ -378,6 +415,8 @@ class PlayerViewModel @Inject constructor(
 
     private val prefs: SharedPreferences =
         context.getSharedPreferences("player_state", Context.MODE_PRIVATE)
+    private val visualPrefs: SharedPreferences =
+        context.getSharedPreferences("np_visual_prefs", Context.MODE_PRIVATE)
 
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = _state
@@ -400,6 +439,10 @@ class PlayerViewModel @Inject constructor(
     private val _toasts = MutableSharedFlow<String>(replay = 0, extraBufferCapacity = 4)
     val toasts: SharedFlow<String> = _toasts
     fun toast(msg: String) { _toasts.tryEmit(msg) }
+
+    /** Fired only when the user explicitly starts playback — AppShell observes to open Now Playing. */
+    private val _openNowPlaying = MutableSharedFlow<Unit>(replay = 0, extraBufferCapacity = 4)
+    val openNowPlaying: SharedFlow<Unit> = _openNowPlaying
 
     private var lastErrorKey: String? = null
     private var hasPlayedSomething = false
@@ -508,7 +551,6 @@ class PlayerViewModel @Inject constructor(
      * AAC and see if it handles the boundaries cleanly. Both are software, so both
      * work on the Widevine (L3) secure path.
      */
-    @OptIn(UnstableApi::class)
     private val aacPreferOmxSelector =
         androidx.media3.exoplayer.mediacodec.MediaCodecSelector { mimeType, secure, tunneling ->
             val infos = androidx.media3.exoplayer.mediacodec.MediaCodecUtil
@@ -519,7 +561,6 @@ class PlayerViewModel @Inject constructor(
             } else infos
         }
 
-    @OptIn(UnstableApi::class)
     private fun buildExoPlayer(): ExoPlayer = run {
         // The proxy holds the HTTP connection open for a few seconds while it
         // decrypts (no bytes until mp4decrypt finishes), so give ExoPlayer
@@ -541,8 +582,8 @@ class PlayerViewModel @Inject constructor(
                 50_000,  // min buffer — standalone streams live from Apple's CDN, and
                          // a WAN dip underruns long before a 15s floor notices
                 180_000, // max buffer: hoard as much of the track as we can
-                2_500,   // buffer to start after initial load
-                5_000,   // buffer to restart after rebuffer
+                500,     // fast start: begin audio right after init + 1st fragment
+                1_500,   // buffer to restart after rebuffer
             )
             .setPrioritizeTimeOverSizeThresholds(true)
             // Byte cap, not just seconds. The default is sized for video and starves a
@@ -599,7 +640,6 @@ class PlayerViewModel @Inject constructor(
     }
 
     /** Crossfade-only player. Own BeatProcessor so it can drive the visuals after the swap. */
-    @OptIn(UnstableApi::class)
     private fun buildCrossfadeExo(): ExoPlayer {
         val httpFactory = androidx.media3.datasource.DefaultHttpDataSource.Factory()
             .setConnectTimeoutMs(60_000).setReadTimeoutMs(60_000)
@@ -608,7 +648,7 @@ class PlayerViewModel @Inject constructor(
         val extractorsFactory = androidx.media3.extractor.DefaultExtractorsFactory()
             .setMp4ExtractorFlags(androidx.media3.extractor.mp4.Mp4Extractor.FLAG_WORKAROUND_IGNORE_EDIT_LISTS)
         val loadControl = androidx.media3.exoplayer.DefaultLoadControl.Builder()
-            .setBufferDurationsMs(15_000, 60_000, 1_500, 3_000)
+            .setBufferDurationsMs(15_000, 60_000, 500, 1_500)
             .setPrioritizeTimeOverSizeThresholds(true).build()
         return ExoPlayer.Builder(context)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory))
@@ -633,7 +673,6 @@ class PlayerViewModel @Inject constructor(
      * EXTENSION_RENDERER_MODE_OFF — MediaCodec handles the secure path. The main [player] keeps
      * PREFER because standalone songs need FFmpeg for HE-AAC; radio is always plain AAC-LC.
      */
-    @OptIn(UnstableApi::class)
     private fun buildRadioExoPlayer(): ExoPlayer {
         val httpFactory = androidx.media3.datasource.DefaultHttpDataSource.Factory()
             .setConnectTimeoutMs(60_000).setReadTimeoutMs(60_000)
@@ -680,13 +719,12 @@ class PlayerViewModel @Inject constructor(
         val now = System.currentTimeMillis()
         if ((mi.lowMemory || mi.availMem < mi.threshold * 2) && now - lastMemWarn > 60_000L) {
             lastMemWarn = now
-            toast("High memory usage on this device — playback may stutter")
+            toast(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_high_memory))
         }
     }
 
     /** Swap the shared [player] for a fresh instance built by [factory], carrying over the listener
      *  and MediaSession. Mirrors the crossfade snap swap. */
-    @OptIn(UnstableApi::class)
     private fun swapPlayer(factory: () -> ExoPlayer) {
         val oldP = player
         try { oldP.removeListener(playerListener); oldP.stop(); oldP.release() } catch (_: Exception) {}
@@ -695,7 +733,6 @@ class PlayerViewModel @Inject constructor(
     }
 
     /** Leaving radio → restore the FFmpeg-preferring player the rest of playback expects. */
-    @OptIn(UnstableApi::class)
     private fun ensureMainPlayer() {
         if (!radioActive) return
         radioActive = false
@@ -705,7 +742,6 @@ class PlayerViewModel @Inject constructor(
         swapPlayer { buildExoPlayer() }
     }
 
-    @OptIn(UnstableApi::class)
     var player: ExoPlayer = buildExoPlayer()
         private set
 
@@ -862,10 +898,10 @@ class PlayerViewModel @Inject constructor(
             val ok = repo.setRating(song.id, type, value)
             webServer.addLog("RATE", "${song.title} type=$type value=$value ok=$ok")
             toast(when {
-                !ok        -> "Couldn't rate — need the server"
-                value > 0  -> "Loved “${song.title}”"
-                value < 0  -> "Disliked “${song.title}”"
-                else       -> "Rating cleared"
+                !ok        -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_rate_need_server)
+                value > 0  -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_loved_fmt, song.title)
+                value < 0  -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_disliked_fmt, song.title)
+                else       -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_rating_cleared)
             })
         }
     }
@@ -1077,8 +1113,64 @@ class PlayerViewModel @Inject constructor(
         _state.update { it.copy(avOnBluetooth = onBt, avLyricsMs = lyricsMs, avOutputLabel = label) }
     }
 
+    private fun extractAudioQuality(f: androidx.media3.common.Format?): AudioQualityInfo? {
+        f ?: return null
+        val mime = f.sampleMimeType?.lowercase(java.util.Locale.US).orEmpty()
+        val codecs = f.codecs?.lowercase(java.util.Locale.US).orEmpty()
+        val isAtmos = mime == androidx.media3.common.MimeTypes.AUDIO_E_AC3_JOC ||
+            codecs.contains("ec+3") || codecs.contains("ac-4")
+        val isAlac = mime == androidx.media3.common.MimeTypes.AUDIO_ALAC || codecs.contains("alac")
+        val isFlac = mime == androidx.media3.common.MimeTypes.AUDIO_FLAC || codecs.contains("flac")
+        val isPcm = mime == androidx.media3.common.MimeTypes.AUDIO_RAW || mime == "audio/wav"
+        val isLossless = !isAtmos && (isAlac || isFlac || isPcm)
+        val sampleRateHz = f.sampleRate.takeIf { it > 0 } ?: 0
+        val sampleRateKhz = if (sampleRateHz > 0) sampleRateHz / 1000f else 0f
+        val isHiRes = isLossless && sampleRateHz > 48_000
+        val rawBitrate = when {
+            f.bitrate > 0 -> f.bitrate
+            f.averageBitrate > 0 -> f.averageBitrate
+            f.peakBitrate > 0 -> f.peakBitrate
+            else -> 0
+        }
+        val bitrateKbps = if (rawBitrate > 0) (rawBitrate + 500) / 1000 else 0
+        val codecLabel = when {
+            isAtmos -> "Dolby Atmos"
+            isAlac -> "ALAC"
+            isFlac -> "FLAC"
+            isPcm -> "PCM"
+            mime.contains("mp4a") || mime.contains("aac") || codecs.startsWith("mp4a") -> "AAC"
+            mime.contains("opus") -> "Opus"
+            mime.contains("mpeg") -> "MP3"
+            mime.contains("ac3") || mime.contains("eac3") -> "Dolby Audio"
+            mime.isNotBlank() -> mime.substringAfter('/').uppercase(java.util.Locale.US)
+            else -> return null
+        }
+        val channels = f.channelCount.takeIf { it > 0 } ?: 2
+        return AudioQualityInfo(
+            codec = codecLabel,
+            bitrateKbps = bitrateKbps,
+            sampleRateKhz = sampleRateKhz,
+            channels = channels,
+            isLossless = isLossless,
+            isHiResLossless = isHiRes,
+            isDolbyAtmos = isAtmos,
+            isLive = radioActive || _state.value.isLiveRadio,
+            isDirect = usingStandalone || _state.value.standaloneActive,
+        )
+    }
+
+    private fun refreshAudioQuality(exo: ExoPlayer = player) {
+        val q = extractAudioQuality(exo.audioFormat)
+        if (q != null && _state.value.audioQuality != q) {
+            _state.update { it.copy(audioQuality = q) }
+        }
+    }
+
     private val playerListener = object : Player.Listener {
         override fun onMetadata(metadata: androidx.media3.common.Metadata) = onRadioMetadata(metadata)
+        override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+            if (player.playbackState == Player.STATE_READY) refreshAudioQuality(player)
+        }
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             val pos = player.currentPosition
             val song = _state.value.currentSong?.title ?: "?"
@@ -1123,17 +1215,20 @@ class PlayerViewModel @Inject constructor(
                     player.prepare(); player.play()
                 }
             }
-            if (state == Player.STATE_READY && lastFormatLoggedFor != song) {
-                lastFormatLoggedFor = song
-                val f = player.audioFormat
-                webServer.addLog(
-                    "FMT",
-                    "codec=${f?.sampleMimeType ?: "?"} " +
-                        "bitrate=${f?.bitrate ?: -1} rate=${f?.sampleRate ?: -1}Hz " +
-                        "ch=${f?.channelCount ?: -1} enc=${f?.pcmEncoding ?: -1} " +
-                        "path=${if (usingStandalone) "standalone" else "proxy"} " +
-                        "buffered=${player.bufferedPercentage}%",
-                )
+            if (state == Player.STATE_READY) {
+                refreshAudioQuality(player)
+                if (lastFormatLoggedFor != song) {
+                    lastFormatLoggedFor = song
+                    val f = player.audioFormat
+                    webServer.addLog(
+                        "FMT",
+                        "codec=${f?.sampleMimeType ?: "?"} " +
+                            "bitrate=${f?.bitrate ?: -1} rate=${f?.sampleRate ?: -1}Hz " +
+                            "ch=${f?.channelCount ?: -1} enc=${f?.pcmEncoding ?: -1} " +
+                            "path=${if (usingStandalone) "standalone" else "proxy"} " +
+                            "buffered=${player.bufferedPercentage}%",
+                    )
+                }
             }
             // Old player ended naturally during crossfade — snap cfExo in immediately
             if (state == Player.STATE_ENDED && crossfadeInProgress) {
@@ -1164,7 +1259,7 @@ class PlayerViewModel @Inject constructor(
                         if (nextUp != null && preloadedForSongId != nextUp.id) {
                             preloadedForSongId = nextUp.id; prefetchSong(nextUp)
                         }
-                        _state.update { it.copy(isPlaying = cfExo.isPlaying, crossfadeActive = false) }
+                        _state.update { it.copy(isPlaying = cfExo.isPlaying, crossfadeActive = false, audioQuality = extractAudioQuality(cfExo.audioFormat)) }
                         // Rebuilding the MediaSession reinits the audio output pipeline —
                         // defer it so it doesn't gap the audio right at the swap.
                         viewModelScope.launch {
@@ -1204,9 +1299,9 @@ class PlayerViewModel @Inject constructor(
                 if (sid != null && sid.startsWith("ra.") && radioRecoveries < 6) {
                     radioRecoveries++
                     radioActive = false   // force a fresh MediaCodec player in playLiveStation
-                    viewModelScope.launch { kotlinx.coroutines.delay(800L * radioRecoveries); playLiveStation(sid) }
+                    viewModelScope.launch { kotlinx.coroutines.delay(800L * radioRecoveries); playLiveStation(sid, userInitiated = false) }
                 } else {
-                    toast("Live radio stopped — reopen the station to restart")
+                    toast(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_live_radio_stopped))
                     _state.update { it.copy(isPlaying = false) }
                 }
                 return
@@ -1218,7 +1313,7 @@ class PlayerViewModel @Inject constructor(
             webServer.addLog("ERR", "${error.errorCodeName} pos=${pos}ms song=$song cfade=$crossfadeInProgress cause=${error.cause?.message}")
             if (error.errorCodeName.contains("DRM")) {
                 webServer.addLog("ERROR", "DRM: couldn't decrypt \"$song\" (${error.errorCodeName})")
-                toast("$song — DRM couldn't be decrypted")
+                toast(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_drm_failed_fmt, song))
             }
             // NOTE: each branch below owns its own toast — the generic "skipping" one lives on the
             // final give-up path so a single failure never fires two toasts (404 / proxy-retry did).
@@ -1229,7 +1324,7 @@ class PlayerViewModel @Inject constructor(
                 val cur = _state.value.queue.getOrNull(_state.value.queueIndex)
                 if (cur != null) unavailableSongIds.add(cur.id)
                 webServer.addLog("ERR", "unavailable (404) song=$song — skipping, won't retry")
-                toast("\"$song\" isn't available any more")
+                toast(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_unavailable_fmt, song))
                 advanceQueue("unavailable (404)")
                 return
             }
@@ -1290,7 +1385,7 @@ class PlayerViewModel @Inject constructor(
                 // real alternative. This was the "standalone keeps turning itself off" bug.
                 if (!serverPrefs.serverReachable) {
                     webServer.addLog("PLR", "standalone failed for $song and no server — skipping (toggle kept on)")
-                    toast("Can't play \"$song\" on-device, and no server to fall back to")
+                    toast(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_cant_play_no_server_fmt, song))
                     advanceQueue("standalone failed, no server")
                     return
                 }
@@ -1299,9 +1394,9 @@ class PlayerViewModel @Inject constructor(
                 if (standaloneFailures >= 3 && standalonePrefs.isEnabled()) {
                     standalonePrefs.setEnabled(false)
                     webServer.addLog("PLR", "standalone disabled after $standaloneFailures failures")
-                    toast("On-device playback isn't working here — switched back to the server")
+                    toast(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_standalone_disabled))
                 } else {
-                    toast("On-device playback failed — using the server")
+                    toast(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_standalone_fallback))
                 }
                 val s = _state.value
                 val cur = s.queue.getOrNull(s.queueIndex)
@@ -1340,7 +1435,7 @@ class PlayerViewModel @Inject constructor(
                             webServer.addLog("PLR", "on-device fallback OK for $song")
                         } else {
                             webServer.addLog("PLR", "on-device fallback failed for $song — skipping")
-                            toast("Can't reach the server")
+                            toast(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_cant_reach_server))
                             advanceQueue("proxy down + on-device fallback failed")
                         }
                     }
@@ -1354,8 +1449,8 @@ class PlayerViewModel @Inject constructor(
                 _state.update { it.copy(isPlaying = true) }
             } else {
                 // Final give-up: neither standalone retry nor a 404 owned this — say why we skipped.
-                toast(if (serverPrefs.serverReachable) "Couldn't play \"$song\" — skipping"
-                      else "Can't reach the server")
+                toast(if (serverPrefs.serverReachable) com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_couldnt_play_skipping_fmt, song)
+                      else com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_cant_reach_server))
                 advanceQueue("playback error: ${error.errorCodeName}")
             }
         }
@@ -1371,7 +1466,7 @@ class PlayerViewModel @Inject constructor(
         _state.update { it.copy(standaloneActive = false) }
         if (!serverPrefs.serverReachable) {
             webServer.addLog("PLR", "on-device failed for $songTitle and no server — skipping")
-            toast("Can't play \"$songTitle\" on-device, and no server to fall back to")
+            toast(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_cant_play_no_server_fmt, songTitle))
             advanceQueue("on-device retry failed, no server")
             return
         }
@@ -1379,9 +1474,9 @@ class PlayerViewModel @Inject constructor(
         if (standaloneFailures >= 3 && standalonePrefs.isEnabled()) {
             standalonePrefs.setEnabled(false)
             webServer.addLog("PLR", "standalone disabled after $standaloneFailures failures")
-            toast("On-device playback isn't working here — switched back to the server")
+            toast(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_standalone_disabled))
         } else {
-            toast("On-device playback failed — using the server")
+            toast(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_standalone_fallback))
         }
         player.setMediaItem(buildMediaItem(cur, repo.streamUrl(cur.id)))
         player.prepare()
@@ -1458,10 +1553,13 @@ class PlayerViewModel @Inject constructor(
             lyricsOffsetMs = lyricsOffsetPrefs.getOffset(),
             avSyncAuto = prefs.getBoolean("av_auto", true),
             nowPlayingBackground = initBg,
+            tabletDiffuseMode = readTabletDiffuseMode(),
+            screensaverTimeoutMin = prefs.getInt("screensaver_min", 0),
             screensaverKeepBackground = prefs.getBoolean("screensaver_keep_bg", false),
             showNowPlayingInfo = prefs.getBoolean("np_info", true),
             mediaNotification = prefs.getBoolean("media_notification", true),
-            motionArtworkEnabled = prefs.getBoolean("motion_art", false),
+            motionArtworkEnabled = prefs.getBoolean("motion_art", true),
+            motionArtworkQuality = MotionArtworkQuality.fromName(prefs.getString("motion_art_quality", null)),
             rumbleEnabled = prefs.getBoolean("rumble_bass", false),
             hapticStrength = prefs.getInt("haptic_strength", 100),
             hapticFollow = prefs.getString("haptic_follow", "beat") ?: "beat",
@@ -1575,7 +1673,7 @@ class PlayerViewModel @Inject constructor(
         // about losing/finding a connection we aren't using.
         val announce = !standalonePrefs.isEnabled()
         if (!up) {
-            if (!wasDown && announce) toast("Lost connection to the server")
+            if (!wasDown && announce) toast(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_lost_server))
             repo.prepareStandalone()
             // Server unreachable — auto-find it on the LAN over mDNS (it may have changed IP). On a
             // hit, point at the new address and re-check so playback leaves standalone on its own.
@@ -1588,7 +1686,7 @@ class PlayerViewModel @Inject constructor(
         } else if (wasDown) {
             // Recovered — reset standalone flag so next play uses proxy.
             usingStandalone = false
-            if (announce) toast("Server back online")
+            if (announce) toast(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_server_back))
             Log.i("PlayerVM", "Server recovered — returning to proxy mode")
         }
     }
@@ -1785,15 +1883,16 @@ class PlayerViewModel @Inject constructor(
             val posMs = prefs.getLong("position_ms", 0L)
             val full  = hasMUT()
             val crossfade = prefs.getBoolean("crossfade_enabled", true)
-            val screensaverMin = prefs.getInt("screensaver_min", 10)
+            val screensaverMin = prefs.getInt("screensaver_min", 0)
             val bgPlay = prefs.getBoolean("background_play", true)
             val npBg = NowPlayingBackground.fromName(prefs.getString("np_background", null))
             val beat      = prefs.getFloat(intensityKey(npBg), 1.0f)
             val keepBg = prefs.getBoolean("screensaver_keep_bg", false)
             val npInfo = prefs.getBoolean("np_info", true)
-            val motionArt = prefs.getBoolean("motion_art", false)
+            val motionArt = prefs.getBoolean("motion_art", true)
+            val motionArtQuality = MotionArtworkQuality.fromName(prefs.getString("motion_art_quality", null))
             com.applemusicktv.media.GainProcessor.enabled = prefs.getBoolean("volume_leveling", false)
-            _state.update { it.copy(currentSong = song, song = song, queue = queue, userQueue = userQueue, queueIndex = idx, isFullStream = full, beatIntensity = beat, crossfadeEnabled = crossfade, screensaverTimeoutMin = screensaverMin, backgroundPlayEnabled = bgPlay, nowPlayingBackground = npBg, screensaverKeepBackground = keepBg, showNowPlayingInfo = npInfo, motionArtworkEnabled = motionArt, singEnabled = prefs.getBoolean("sing_enabled", false), singMix = prefs.getFloat("sing_mix", 0.85f), singLyricGated = prefs.getBoolean("sing_lyric_gated", false),
+            _state.update { it.copy(currentSong = song, song = song, queue = queue, userQueue = userQueue, queueIndex = idx, isFullStream = full, beatIntensity = beat, crossfadeEnabled = crossfade, screensaverTimeoutMin = screensaverMin, backgroundPlayEnabled = bgPlay, nowPlayingBackground = npBg, tabletDiffuseMode = readTabletDiffuseMode(), screensaverKeepBackground = keepBg, showNowPlayingInfo = npInfo, motionArtworkEnabled = motionArt, motionArtworkQuality = motionArtQuality, singEnabled = prefs.getBoolean("sing_enabled", false), singMix = prefs.getFloat("sing_mix", 0.85f), singLyricGated = prefs.getBoolean("sing_lyric_gated", false),
                 orbSpeed = prefs.getFloat("orb_speed", 1.0f), lyricsScale = prefs.getFloat("lyrics_scale", 1.0f), artworkRounded = prefs.getBoolean("artwork_rounded", true), reduceMotion = prefs.getBoolean("reduce_motion", false), lowPowerMode = prefs.getBoolean("low_power", false), quitOnExit = prefs.getBoolean("quit_on_exit", false), volumeLeveling = prefs.getBoolean("volume_leveling", false), isShuffled = prefs.getBoolean("shuffle_on", false), repeatMode = repeatFromPrefs(), translateLyrics = prefs.getBoolean("translate_lyrics", false), translateLang = translateLang, translateNonLatinOnly = prefs.getBoolean("translate_non_latin", false), showLyricsCredits = prefs.getBoolean("lyrics_credits_shown", true), lyricsRomanize = prefs.getBoolean("lyrics_romanize", false), autoScrollUnsynced = prefs.getBoolean("auto_scroll_unsynced", true), autoplayEnabled = prefs.getBoolean("autoplay_enabled", true), smoothLyricScroll = prefs.getBoolean("smooth_lyric_scroll", true), earlyScrollMs = prefs.getInt("early_scroll_ms", 0), seekFadeComp = prefs.getBoolean("seek_fade_comp", false), progressMs = posMs) }
             _state.update { it.copy(prefetchEnabled = prefs.getBoolean("prefetch_enabled", true)) }
             // A restored music video must go to the video player, NOT the audio stream — otherwise
@@ -1866,7 +1965,7 @@ class PlayerViewModel @Inject constructor(
         // live stream instead (this is the right "resume" for a live station).
         if (r.song.id.startsWith("ra.")) {
             webServer.addLog("PLR", "restore LIVE RADIO ${r.song.id} — relaunch station")
-            playLiveStation(r.song.id, r.song.artworkUrl)
+            playLiveStation(r.song.id, r.song.artworkUrl, userInitiated = false)
             return
         }
         val standalone = r.full && useStandalone()
@@ -2081,6 +2180,17 @@ class PlayerViewModel @Inject constructor(
         prefs.edit { putFloat("lyrics_scale", next) }
     }
 
+    private fun readTabletDiffuseMode(): Boolean =
+        if (visualPrefs.contains("tablet_diffuse_mode")) visualPrefs.getBoolean("tablet_diffuse_mode", true)
+        else prefs.getBoolean("tablet_diffuse_mode", true)
+
+    fun toggleTabletDiffuseMode() {
+        val next = !_state.value.tabletDiffuseMode
+        _state.update { it.copy(tabletDiffuseMode = next) }
+        prefs.edit { putBoolean("tablet_diffuse_mode", next) }
+        visualPrefs.edit { putBoolean("tablet_diffuse_mode", next) }
+    }
+
     fun toggleArtworkRounded() {
         val next = !_state.value.artworkRounded
         _state.update { it.copy(artworkRounded = next) }
@@ -2127,10 +2237,25 @@ class PlayerViewModel @Inject constructor(
 
     fun toggleMotionArtwork() {
         val next = !_state.value.motionArtworkEnabled
-        _state.update { it.copy(motionArtworkEnabled = next, motionUrl = if (next) it.motionUrl else null) }
+        _state.update {
+            it.copy(
+                motionArtworkEnabled = next,
+                motionUrl = if (next) it.motionUrl else null,
+                motionUrlTall = if (next) it.motionUrlTall else null,
+            )
+        }
         prefs.edit { putBoolean("motion_art", next) }
         // Fetch it now if we just turned it on mid-song; clearing above handles turning it off.
         if (next) _state.value.currentSong?.let { loadMotion(it.id) }
+    }
+
+    /** Step the 1x1 animated artwork resolution cap between 540p, 720p and 1080p. */
+    fun stepMotionArtworkQuality(dir: Int) {
+        val tiers = MotionArtworkQuality.entries
+        val cur = _state.value.motionArtworkQuality.ordinal
+        val next = tiers[(cur + dir).coerceIn(0, tiers.lastIndex)]
+        _state.update { it.copy(motionArtworkQuality = next) }
+        prefs.edit { putString("motion_art_quality", next.name) }
     }
 
     private val screensaverSteps = listOf(0, 1, 2, 5, 10, 20, 30, 60, 120)
@@ -2138,12 +2263,28 @@ class PlayerViewModel @Inject constructor(
     /** Cycle the screensaver idle timeout: Off → 1 → 2 → 5 → 10 → 20 → 30 → Off. */
     fun cycleScreensaverTimeout() = stepScreensaverTimeout(1)
 
+    /** Toggle the ambient screensaver on/off, remembering the last non-zero timeout. */
+    fun toggleScreensaver() {
+        val cur = _state.value.screensaverTimeoutMin
+        val next = if (cur > 0) {
+            prefs.edit { putInt("screensaver_last_min", cur) }
+            0
+        } else {
+            prefs.getInt("screensaver_last_min", 10).coerceAtLeast(1)
+        }
+        _state.update { it.copy(screensaverTimeoutMin = next) }
+        prefs.edit { putInt("screensaver_min", next) }
+    }
+
     /** Step the screensaver idle timeout through [screensaverSteps] (dir = +1 / -1). */
     fun stepScreensaverTimeout(dir: Int) {
         val cur = screensaverSteps.indexOf(_state.value.screensaverTimeoutMin).coerceAtLeast(0)
         val next = screensaverSteps[(cur + dir).coerceIn(0, screensaverSteps.lastIndex)]
         _state.update { it.copy(screensaverTimeoutMin = next) }
-        prefs.edit { putInt("screensaver_min", next) }
+        prefs.edit {
+            putInt("screensaver_min", next)
+            if (next > 0) putInt("screensaver_last_min", next)
+        }
     }
 
     // Set on every track change; holds the UI clock at 0:00 until the NEW item is actually
@@ -2195,7 +2336,8 @@ class PlayerViewModel @Inject constructor(
             webServer.addLog("PLR", "playQueueItem idx=$idx VIDEO ${song.title}")
             player.pause()
             awaitingSongStart = null
-            _state.update { it.copy(currentSong = song, song = song, queueIndex = idx, lyrics = emptyList(), motionUrl = null, progressMs = 0L) }
+            lastFormatLoggedFor = null
+            _state.update { it.copy(currentSong = song, song = song, queueIndex = idx, lyrics = emptyList(), motionUrl = null, progressMs = 0L, audioQuality = null) }
             saveState()
             _videoRequest.value = VideoRequest(song, autoOpen = userOpened)
             return
@@ -2207,8 +2349,9 @@ class PlayerViewModel @Inject constructor(
         val uri = if (full) repo.streamUrl(song.id) else (song.previewUrl ?: repo.streamUrl(song.id))
         webServer.addLog("PLR", "playQueueItem idx=$idx song=${song.title}${if (standalone) " [standalone]" else ""}")
         awaitingSongStart = song.id
+        lastFormatLoggedFor = null
         mainGain?.assignedTrackKey = song.id   // per-track volume-leveling memory (this deck's key)
-        _state.update { it.copy(currentSong = song, song = song, queueIndex = idx, lyrics = lyricsCache[song.id] ?: emptyList(), motionUrl = null, progressMs = 0L, crossfadeActive = false) }
+        _state.update { it.copy(currentSong = song, song = song, queueIndex = idx, lyrics = lyricsCache[song.id] ?: emptyList(), motionUrl = null, progressMs = 0L, crossfadeActive = false, audioQuality = null) }
         saveState()
         beginReport(song)   // Apple listening history: STOP previous (flush) + START this one
         prefetchAudioFeatures(song)   // outgoing BPM for the next fade's tempo-lock + Get Info
@@ -2257,7 +2400,7 @@ class PlayerViewModel @Inject constructor(
                     // hangs 60s on a SocketTimeout. Surface it and stop so it's obvious.
                     Log.e("AMSA", "can't play ${song.title}: on-device build failed and no server reachable")
                     _state.update { it.copy(standaloneActive = false, isLoading = false) }
-                    toast("Can't play \"${song.title}\" — no server and on-device failed")
+                    toast(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_cant_play_both_failed_fmt, song.title))
                 }
             }
         } else {
@@ -2326,7 +2469,9 @@ class PlayerViewModel @Inject constructor(
         // track's isVocalAttenuationAllowed leaked into single-song playback.
         com.applemusicktv.media.VocalAttenuationProcessor.allowed = song.isVocalAttenuationAllowed
         mainVocal?.trackAllowed = song.isVocalAttenuationAllowed
-        _state.update { it.copy(currentSong = song, song = song, queue = listOf(song), userQueue = emptyList(), queueIndex = 0, lyrics = emptyList(), isFullStream = useFullStream, motionUrl = null) }
+        lastFormatLoggedFor = null
+        _state.update { it.copy(currentSong = song, song = song, queue = listOf(song), userQueue = emptyList(), queueIndex = 0, lyrics = emptyList(), isFullStream = useFullStream, motionUrl = null, audioQuality = null) }
+        _openNowPlaying.tryEmit(Unit)
         val uri = if (useFullStream) repo.streamUrl(song.id) else (song.previewUrl ?: repo.streamUrl(song.id))
         beginReport(song)
         player.setMediaItem(buildMediaItem(song, uri))
@@ -2370,7 +2515,8 @@ class PlayerViewModel @Inject constructor(
         // previous session. (A cold-start RESTORE plays via pendingRestore, not here, so the
         // persisted userQueue still survives an app reopen.)
         _state.update { it.copy(queue = queue, userQueue = emptyList(), isFullStream = useFullStream, isShuffled = shuffle, originalQueue = if (shuffle) songs else emptyList()) }
-        // User explicitly started this list → a video here should open fullscreen Now Playing.
+        // User explicitly started this list → jump to Now Playing automatically.
+        _openNowPlaying.tryEmit(Unit)
         playQueueItem(queueIdx, userOpened = true)
     }
 
@@ -2390,8 +2536,8 @@ class PlayerViewModel @Inject constructor(
     // ── Library writes ──────────────────────────────────────────────────
     fun addToLibrary(song: com.applemusicktv.data.model.Song) = viewModelScope.launch {
         repo.addToLibrary(song)
-            .onSuccess { toast("Added \"${song.title}\" to Library") }
-            .onFailure { toast("Couldn't add to Library") }
+            .onSuccess { toast(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_added_library_fmt, song.title)) }
+            .onFailure { toast(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_couldnt_add_library)) }
     }
 
     /** Editable library playlists for the "Add to Playlist" picker. */
@@ -2399,8 +2545,8 @@ class PlayerViewModel @Inject constructor(
 
     fun addToPlaylist(playlistId: String, playlistName: String, song: com.applemusicktv.data.model.Song) = viewModelScope.launch {
         repo.addToPlaylist(playlistId, song)
-            .onSuccess { toast("Added to \"$playlistName\"") }
-            .onFailure { e -> android.util.Log.w("AMAddToPl", "add failed", e); toast("Couldn't add: ${e.message?.take(80) ?: "unknown"}") }
+            .onSuccess { toast(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_added_playlist_fmt, playlistName)) }
+            .onFailure { e -> android.util.Log.w("AMAddToPl", "add failed", e); toast(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_couldnt_add_fmt, e.message?.take(80) ?: com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.state_unknown))) }
     }
 
     fun playStation(stationId: String, stationArt: String? = null) {
@@ -2414,7 +2560,7 @@ class PlayerViewModel @Inject constructor(
             // their on-demand asset needs the live Widevine license that currently 500s (errorCode
             // -1003, see LiveRadioDrmCallback). Routing them to the live path just failed and showed
             // the track as "Apple Music Radio" — so surface an honest message instead of a dead play.
-            toast("This radio show can't be played yet")
+            toast(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_radio_show_unsupported))
         }
     }
 
@@ -2424,8 +2570,8 @@ class PlayerViewModel @Inject constructor(
         val catId = if (song.id.startsWith("i."))
             appleClient.resolveCatalogFor(song.id, mutPrefs.getMUT())
         else song.id.filter { it.isDigit() }.ifEmpty { song.id }
-        if (catId.isNullOrEmpty()) { toast("Can't start a station for \"${song.title}\""); return@launch }
-        toast("Starting \"${song.title}\" station")
+        if (catId.isNullOrEmpty()) { toast(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_cant_start_station_fmt, song.title)); return@launch }
+        toast(com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.toast_starting_station_fmt, song.title))
         playStation("ra.$catId")
     }
 
@@ -2437,8 +2583,7 @@ class PlayerViewModel @Inject constructor(
 
     /** Plain internet-radio stream player. Radio UI is currently hidden — kept only so
      *  RadioScreen still compiles. No ICY song-identification. */
-    @OptIn(UnstableApi::class)
-    fun playInternetRadio(name: String, streamUrl: String, subtitle: String = "Internet Radio", logoUrl: String? = null) {
+    fun playInternetRadio(name: String, streamUrl: String, subtitle: String = com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.radio_internet_sub), logoUrl: String? = null) {
         usingStandalone = false
         lastErrorKey = null
         prefetchJob?.cancel()
@@ -2447,7 +2592,9 @@ class PlayerViewModel @Inject constructor(
             albumName = "", durationMs = 0L, artworkUrl = logoUrl, artworkBgColor = null,
             previewUrl = null, hasLyrics = false,
         )
-        _state.update { it.copy(queue = listOf(fakeSong), currentSong = fakeSong, song = fakeSong, queueIndex = 0, lyrics = emptyList(), isFullStream = true, motionUrl = null, isLiveRadio = true, userQueue = emptyList()) }
+        lastFormatLoggedFor = null
+        _state.update { it.copy(queue = listOf(fakeSong), currentSong = fakeSong, song = fakeSong, queueIndex = 0, lyrics = emptyList(), isFullStream = true, motionUrl = null, isLiveRadio = true, userQueue = emptyList(), audioQuality = null) }
+        _openNowPlaying.tryEmit(Unit)
         player.setMediaItem(buildMediaItem(fakeSong, streamUrl))
         player.prepare()
         player.volume = 1f
@@ -2491,7 +2638,6 @@ class PlayerViewModel @Inject constructor(
     /** In-band timed metadata from the live radio stream. Apple ships the current track as ID3
      *  frames inside each CMAF segment: TIT2 title, TPE1 artist, TALB album, and WXXX artwork URLs
      *  (390px + 1400px). Fires every segment, so only push a state update when the track changes. */
-    @OptIn(UnstableApi::class)
     private fun onRadioMetadata(metadata: androidx.media3.common.Metadata) {
         if (!radioActive) return
         var title: String? = null
@@ -2540,7 +2686,7 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    fun playLiveStation(stationId: String, stationArt: String? = null) = viewModelScope.launch {
+    fun playLiveStation(stationId: String, stationArt: String? = null, userInitiated: Boolean = true) = viewModelScope.launch {
         val info = repo.getStationStream(stationId).getOrNull() ?: return@launch
         val url = info.liveStreamUrl ?: return@launch
         Log.d("PlayerVM", "playLiveStation id=$stationId url=${url.take(80)} keyUri=${info.drmKeyUri?.take(40)}")
@@ -2554,8 +2700,10 @@ class PlayerViewModel @Inject constructor(
             albumName = "", durationMs = 0L, artworkUrl = art, artworkBgColor = null,
             previewUrl = null, hasLyrics = false,
         )
-        _state.update { it.copy(queue = listOf(fakeSong), currentSong = fakeSong, song = fakeSong, queueIndex = 0, lyrics = emptyList(), isFullStream = true, motionUrl = null, isLiveRadio = true, userQueue = emptyList(), radioStationArt = art) }
+        lastFormatLoggedFor = null
+        _state.update { it.copy(queue = listOf(fakeSong), currentSong = fakeSong, song = fakeSong, queueIndex = 0, lyrics = emptyList(), isFullStream = true, motionUrl = null, isLiveRadio = true, userQueue = emptyList(), radioStationArt = art, audioQuality = null) }
         hasPlayedSomething = true
+        if (userInitiated) _openNowPlaying.tryEmit(Unit)
         // Persist the station right away so a cold reopen restores it into Now Playing (and press-play
         // relaunches it) instead of the last SONG played before radio. saveState normally fires on song
         // change / the play ticker, but the live-radio player doesn't drive those the same way.
@@ -2606,7 +2754,6 @@ class PlayerViewModel @Inject constructor(
      * while the UI already showed the new one. Returns null if standalone can't run;
      * the caller falls back to the proxy URL.
      */
-    @OptIn(UnstableApi::class)
     private suspend fun buildStandaloneSource(song: Song): androidx.media3.exoplayer.source.MediaSource? {
         @Suppress("ConstantConditionIf")
         if (DECRYPT_IN_APP) {
@@ -2673,7 +2820,8 @@ class PlayerViewModel @Inject constructor(
 
     /** Path 1 milestone probe: derive the raw content key on-device with our own
      *  software Widevine CDM and log it (AMKEY). Non-fatal; wrapped in runCatching. */
-    private val cdmHttp by lazy { okhttp3.OkHttpClient() }
+    /** Reuses AppleDirectClient's OkHttpClient to keep HTTP/2 & TLS connections warm across webPlayback, Widevine & audio chunks. */
+    private val cdmHttp: okhttp3.OkHttpClient get() = appleClient.httpClient
 
     /** Run our software Widevine CDM to get the raw content key (hex) for a track. */
     private fun deriveContentKey(adamId: String, keyUri: String, bearer: String, mut: String): String? =
@@ -2686,7 +2834,7 @@ class PlayerViewModel @Inject constructor(
                 put("isLibrary", false)
                 put("user-initiated", true)
             }.toString()
-            val resp = cdmHttp.newCall(
+            val licenseJson = cdmHttp.newCall(
                 okhttp3.Request.Builder()
                     .url("https://play.itunes.apple.com/WebObjects/MZPlay.woa/wa/acquireWebPlaybackLicense")
                     .post(body.toRequestBody("application/json".toMediaType()))
@@ -2694,8 +2842,8 @@ class PlayerViewModel @Inject constructor(
                     .addHeader("Cookie", "media-user-token=$mut")
                     .addHeader("Origin", "https://music.apple.com")
                     .build()
-            ).execute()
-            val licenseB64 = org.json.JSONObject(resp.body!!.string()).getString("license")
+            ).execute().use { it.body!!.string() }
+            val licenseB64 = org.json.JSONObject(licenseJson).getString("license")
             android.util.Base64.decode(licenseB64, android.util.Base64.DEFAULT)
         }
 
@@ -2740,10 +2888,110 @@ class PlayerViewModel @Inject constructor(
         return decryptToFile(song.copy(id = catId), foreground)
     }
 
+    private fun clearCacheFile(songId: String): java.io.File =
+        java.io.File(context.cacheDir, "clear_${songId.replace(Regex("[^A-Za-z0-9._-]"), "_")}.mp4")
+
     private suspend fun buildDecryptedStandaloneSource(song: Song): androidx.media3.exoplayer.source.MediaSource? {
-        val out = decryptToFile(song) ?: return null
+        // 1. Already decrypted on disk (from prefetch or previous play) → instant 0ms local playback.
+        val cached = clearCacheFile(song.id)
+        if (cached.exists() && cached.length() > 0) {
+            webServer.addLog("AMCENC", "cache hit song=${song.id} bytes=${cached.length()}")
+            return DefaultMediaSourceFactory(context)
+                .createMediaSource(buildMediaItem(song, android.net.Uri.fromFile(cached).toString()))
+        }
+        // 2. Fast progressive fragment-by-fragment streaming (parallel key + init + 1st fragment).
+        buildStreamingStandaloneSource(song, cached)?.let { return it }
+        // 3. Safe fallback: full-file in-app decrypt (still parallelizes key + download).
+        val out = decryptToFile(song, foreground = true) ?: return null
         return DefaultMediaSourceFactory(context)
             .createMediaSource(buildMediaItem(song, android.net.Uri.fromFile(out).toString()))
+    }
+
+    /**
+     * Progressive CENC playback: starts Widevine key derivation IN PARALLEL with fetching
+     * the `#EXT-X-MAP` init box and 1st fMP4 segment (~190 KB), decrypts them immediately,
+     * and hands an [HlsMediaSource] backed by [ProgressiveCencDataSource] to ExoPlayer so
+     * audio starts in <1s while the remaining fragments stream and save `clear_<id>.mp4` in parallel.
+     */
+    private suspend fun buildStreamingStandaloneSource(
+        song: Song,
+        cacheFile: java.io.File,
+    ): androidx.media3.exoplayer.source.MediaSource? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        try {
+            preemptBgDecrypt(keepSongId = song.id)
+            val bearer = appleClient.getBearer()
+            val mut = mutPrefs.getMUT()
+            if (bearer.isEmpty() || mut.isEmpty()) return@withContext null
+
+            val t0 = System.currentTimeMillis()
+            val wb = appleClient.getWebPlayback(song.id, bearer, mut)
+            if (wb.direct) {
+                return@withContext DefaultMediaSourceFactory(context)
+                    .createMediaSource(buildMediaItem(song, wb.hlsUrl))
+            }
+            val keyUri = wb.keyUri.takeIf { it.isNotBlank() } ?: return@withContext null
+            val parsed = com.applemusicktv.media.widevine.HlsCencSession.parsePlaylist(wb.hlsText, wb.hlsUrl)
+                ?: return@withContext null
+
+            // Parallelize Widevine key derivation with init + 1st fragment download on the shared HTTP/2 pool.
+            val keyDeferred = async(kotlinx.coroutines.Dispatchers.IO) {
+                deriveContentKey(wb.adamId, keyUri, bearer, mut)
+            }
+            fun fetchChunk(spec: com.applemusicktv.media.widevine.HlsCencSession.SegmentSpec): ByteArray {
+                val rb = okhttp3.Request.Builder()
+                    .url(spec.url)
+                    .addHeader("Authorization", "Bearer $bearer")
+                    .addHeader("Cookie", "media-user-token=$mut")
+                spec.range?.let { r -> rb.addHeader("Range", "bytes=${r.offset}-${r.offset + r.length - 1L}") }
+                cdmHttp.newCall(rb.build()).execute().use { resp ->
+                    if (!resp.isSuccessful) error("HTTP ${resp.code} fetching chunk")
+                    return resp.body?.bytes() ?: error("Empty chunk body")
+                }
+            }
+            val initDeferred = async(kotlinx.coroutines.Dispatchers.IO) { fetchChunk(parsed.init) }
+            val seg0Deferred = async(kotlinx.coroutines.Dispatchers.IO) { fetchChunk(parsed.segments[0]) }
+
+            val keyHex = keyDeferred.await()
+            if (keyHex == null) {
+                initDeferred.cancel()
+                seg0Deferred.cancel()
+                Log.w("AMCENC", "streaming: no content key for ${song.id}")
+                return@withContext null
+            }
+
+            val rawInit = initDeferred.await()
+            val rawSeg0 = seg0Deferred.await()
+            val decryptor = com.applemusicktv.media.widevine.CencDecryptor(keyHex)
+            val session = com.applemusicktv.media.widevine.HlsCencSession(
+                songId = song.id,
+                parsed = parsed,
+                decryptor = decryptor,
+                httpClient = cdmHttp,
+                bearer = bearer,
+                mut = mut,
+                cacheFile = cacheFile,
+                onCacheWritten = {
+                    com.applemusicktv.util.MediaCacheManager.trim(context, cachePrefs.getCap())
+                },
+            )
+            session.seedInit(rawInit)
+            session.seedSegment(0, rawSeg0)
+
+            webServer.addLog(
+                "AMCENC",
+                "progressive ready song=${song.id} segs=${parsed.segments.size} init=${rawInit.size}B seg0=${rawSeg0.size}B ${System.currentTimeMillis() - t0}ms",
+            )
+            androidx.media3.exoplayer.hls.HlsMediaSource.Factory(
+                com.applemusicktv.media.widevine.ProgressiveCencDataSource.Factory(session),
+            ).createMediaSource(
+                buildMediaItem(song, com.applemusicktv.media.widevine.HlsCencSession.PLAYLIST_URI),
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("AMCENC", "progressive stream failed for ${song.id} (${e.message}) — falling back")
+            null
+        }
     }
 
     private val decryptInFlight = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Deferred<java.io.File?>>()
@@ -2785,11 +3033,8 @@ class PlayerViewModel @Inject constructor(
                     val mut = mutPrefs.getMUT()
                     if (bearer.isEmpty() || mut.isEmpty()) return@async null
                     val wb = appleClient.getWebPlayback(song.id, bearer, mut)
-                    val keyUri = wb.keyUri ?: return@async null
+                    val keyUri = wb.keyUri.takeIf { it.isNotBlank() } ?: return@async null
                     val t0 = System.currentTimeMillis()
-                    val keyHex = deriveContentKey(wb.adamId, keyUri, bearer, mut) ?: run {
-                        Log.e("AMCENC", "no key"); return@async null
-                    }
                     // Apple delivers ONE fMP4 file, segmented only by #EXT-X-BYTERANGE.
                     val base = wb.hlsUrl.substring(0, wb.hlsUrl.lastIndexOf('/') + 1)
                     fun abs(u: String) = if (u.startsWith("http")) u else base + u
@@ -2798,6 +3043,10 @@ class PlayerViewModel @Inject constructor(
                             .firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
                         ?: return@async null)
                         .substringBefore('?').let(::abs)
+                    // Run key derivation and fMP4 download in parallel on the shared HTTP/2 pool.
+                    val keyDeferred = async(kotlinx.coroutines.Dispatchers.IO) {
+                        deriveContentKey(wb.adamId, keyUri, bearer, mut)
+                    }
                     val call = cdmHttp.newCall(
                         okhttp3.Request.Builder().url(fileUri)
                             .addHeader("Authorization", "Bearer $bearer")
@@ -2806,6 +3055,9 @@ class PlayerViewModel @Inject constructor(
                     if (!foreground) { activeBgDecryptCall = call; activeBgDecryptSongId = song.id }   // a foreground play can abort this
                     val encrypted = try { call.execute().body!!.bytes() }
                         finally { if (!foreground && activeBgDecryptSongId == song.id) { activeBgDecryptCall = null; activeBgDecryptSongId = null } }
+                    val keyHex = keyDeferred.await() ?: run {
+                        Log.e("AMCENC", "no key"); return@async null
+                    }
                     val dec = com.applemusicktv.media.widevine.CencDecryptor(keyHex)
                     val tmp = java.io.File(context.cacheDir, "${out.name}.tmp")
                     tmp.writeBytes(dec.decryptWhole(encrypted))
@@ -3035,8 +3287,10 @@ class PlayerViewModel @Inject constructor(
             crossfadeOutVocal = null
             runCatching { if (player.playbackParameters.speed != 1f) player.setPlaybackParameters(androidx.media3.common.PlaybackParameters(1f)) }
             val outIdx = s.queue.indexOfFirst { it.id == outgoing.id }.takeIf { it >= 0 } ?: s.queueIndex
+            lastFormatLoggedFor = null
             _state.update { it.copy(currentSong = outgoing, song = outgoing, queueIndex = outIdx,
-                crossfadeActive = false, lyrics = lyricsCache[outgoing.id] ?: emptyList(), progressMs = 0L) }
+                crossfadeActive = false, lyrics = lyricsCache[outgoing.id] ?: emptyList(), progressMs = 0L,
+                audioQuality = extractAudioQuality(player.audioFormat)) }
             loadLyrics(outgoing.id); loadMotion(outgoing.id)
             player.seekTo(0L)
             webServer.addLog("NAV", "prev during mix → back to outgoing ${outgoing.title}")
@@ -4006,10 +4260,12 @@ class PlayerViewModel @Inject constructor(
                                 // commit the incoming track's Sing gate here (the processor
                                 // ramps mix smoothly, so flipping the gate mid-fade is click-free).
                                 com.applemusicktv.media.VocalAttenuationProcessor.allowed = nextSong.isVocalAttenuationAllowed
+                                lastFormatLoggedFor = null
                                 _state.update { it.copy(
                                     currentSong = nextSong, song = nextSong, lyrics = emptyList(), motionUrl = null,
                                     queue = newQueue, queueIndex = actualNextIdx, userQueue = newUserQueue,
                                     progressMs = 0L, crossfadeActive = false,
+                                    audioQuality = extractAudioQuality(cfExo.audioFormat),
                                 )}
                                 loadLyrics(nextSong.id); loadMotion(nextSong.id)
                                 if (nextSong.artistId == null || nextSong.albumId == null) enrichSongIds(nextSong.id)
@@ -4187,7 +4443,7 @@ class PlayerViewModel @Inject constructor(
                                 restoreAutoMixSpeed()   // glide a tempo-locked incoming track back to 1×
                                 webServer.addLog("CFXO", "fade complete → cfExo isPlaying=${cfExo.isPlaying}")
                                 mediaSession?.release(); mediaSession = buildMediaSession(cfExo)
-                                _state.update { it.copy(isPlaying = cfExo.isPlaying) }
+                                _state.update { it.copy(isPlaying = cfExo.isPlaying, audioQuality = extractAudioQuality(cfExo.audioFormat)) }
                                 val sNow = _state.value
                                 val prefetchNext = sNow.userQueue.firstOrNull() ?: sNow.queue.getOrNull(sNow.queueIndex + 1)
                                 if (prefetchNext != null && preloadedForSongId != prefetchNext.id) {
@@ -4226,8 +4482,8 @@ class PlayerViewModel @Inject constructor(
         val channelId = "am_alerts"
         if (nm.getNotificationChannel(channelId) == null) {
             nm.createNotificationChannel(
-                NotificationChannel(channelId, "Apple Music Alerts", NotificationManager.IMPORTANCE_HIGH)
-                    .also { it.description = "Auth and service alerts" }
+                NotificationChannel(channelId, com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.notif_channel_alerts), NotificationManager.IMPORTANCE_HIGH)
+                    .also { it.description = com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.notif_channel_alerts_desc) }
             )
         }
         val notif = NotificationCompat.Builder(context, channelId)
@@ -4249,8 +4505,8 @@ class PlayerViewModel @Inject constructor(
                 .ifEmpty { "Apple Music" }
             webServer.addLog("SVCMON", "Apple service issue detected — $affected")
             showNotification(
-                title = "Apple Music — Service Disruption",
-                body  = "Upstream issue detected ($affected). Expect degraded performance.",
+                title = com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.notif_apple_disruption_title),
+                body  = com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.notif_apple_disruption_body_fmt, affected),
                 id    = 43,
             )
         }
@@ -4259,8 +4515,8 @@ class PlayerViewModel @Inject constructor(
     private fun showAuthNotification() {
         val url = webServer.serverUrl().replace(":8080", "").let { "$it:8080" }
         showNotification(
-            title = "Action Required — Token Expired",
-            body  = "Your Apple Music session has ended. Visit $url to re-authenticate.",
+            title = com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.notif_token_expired_title),
+            body  = com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.notif_token_expired_body_fmt, url),
             id    = 42,
         )
     }

@@ -72,7 +72,8 @@ fun AppleSignInScreen(
      *  [InAppWebServer.signInRelay]). Registered while this screen is alive, cleared on dispose. */
     webServer: InAppWebServer? = null,
 ) {
-    var status by remember { mutableStateOf("Loading Apple Music…") }
+    val initLoading = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.signin_loading)
+    var status by remember { mutableStateOf(initLoading) }
     var captured by remember { mutableStateOf(false) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     // The relay handler registered in the AndroidView factory, kept here so DisposableEffect can
@@ -91,7 +92,7 @@ fun AppleSignInScreen(
     }
     if (!devTokenResolved) {
         Box(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) {
-            Text("Preparing sign-in…", color = Color.White, fontSize = 14.sp)
+            Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.signin_preparing), color = Color.White, fontSize = 14.sp)
         }
         return
     }
@@ -103,13 +104,13 @@ fun AppleSignInScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Connect to Apple Music", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.signin_connect_title), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     Text(status, color = Color(0xFFAAAAAA), fontSize = 12.sp)
                     if (webServer != null) {
-                        Text("Phone keyboard: ${webServer.serverUrl()}/signin", color = Color(0xFF6BCB77), fontSize = 11.sp)
+                        Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.signin_phone_kb_fmt, webServer.serverUrl()), color = Color(0xFF6BCB77), fontSize = 11.sp)
                     }
                 }
-                Button(onClick = onClose) { Text("Close") }
+                Button(onClick = onClose) { Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_close)) }
             }
 
             AndroidView(
@@ -145,7 +146,7 @@ fun AppleSignInScreen(
                     val imm = ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
                     val nativeInput = EditText(ctx).apply {
                         visibility = android.view.View.GONE
-                        hint = "Type here — mirrors into the field above"
+                        hint = com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.signin_input_hint)
                         setHintTextColor(android.graphics.Color.parseColor("#777777"))
                         setTextColor(android.graphics.Color.WHITE)
                         setBackgroundColor(android.graphics.Color.parseColor("#151517"))
@@ -192,7 +193,7 @@ fun AppleSignInScreen(
                                 nativeInput.visibility = android.view.View.VISIBLE
                                 nativeInput.requestFocus()
                                 imm.showSoftInput(nativeInput, InputMethodManager.SHOW_IMPLICIT)
-                                status = if (type == "password") "Type your password below" else "Type below — it fills the field above"
+                                status = com.applemusicktv.util.AppLocale.getString(if (type == "password") com.applemusicktv.R.string.signin_type_password else com.applemusicktv.R.string.signin_type_below)
                             }
                         }
                         @JavascriptInterface fun onFieldBlur() {
@@ -229,8 +230,8 @@ fun AppleSignInScreen(
                                     nativeInput.setSelection(text.length)
                                     syncing = false
                                     nativeInput.visibility = android.view.View.VISIBLE
-                                    status = "Phone relay: $target filled (${text.length} chars)" +
-                                        if (enter) " + Enter — follow the next step on screen" else " — Send + Enter on your phone to continue"
+                                    status = if (enter) com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.signin_relay_filled_enter_fmt, target, text.length)
+                                        else com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.signin_relay_filled_fmt, target, text.length)
                                 } else {
                                     // Probe which document actually ran this: tells apart "hook not
                                     // injected in the popup" from "ran in the main page" from
@@ -239,7 +240,7 @@ fun AppleSignInScreen(
                                         "(function(){var f='';try{f=[].slice.call(document.querySelectorAll('input')).map(function(e){return e.type+'#'+e.id}).join(',')}catch(e){f='ERR'}return location.href.split('/')[2]+' inputs='+document.querySelectorAll('input').length+' hook='+typeof window.__amRelay+' fields='+f})()"
                                     ) { probe ->
                                         android.util.Log.i("AMConnect", "relay probe target=$target raw=$raw probe=$probe")
-                                        status = "Phone relay: no $target field yet — if the TV shows a Connect button, press it first, then retry [$probe]"
+                                        status = com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.signin_relay_no_field_fmt, target, probe ?: "")
                                     }
                                 }
                             }
@@ -253,10 +254,9 @@ fun AppleSignInScreen(
                     configure(main)
                     main.addJavascriptInterface(bridge, "AMNative")
                     main.webViewClient = object : WebViewClient() {
-                        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) { status = "Loading…" }
+                        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) { status = com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.signin_loading_short) }
                         override fun onPageFinished(view: WebView?, url: String?) {
-                            status = if (devToken != null) "Press Connect, then sign in with your Apple ID"
-                                     else "Sign in with your Apple ID"
+                            status = com.applemusicktv.util.AppLocale.getString(if (devToken != null) com.applemusicktv.R.string.signin_press_connect else com.applemusicktv.R.string.signin_with_apple_id)
                             hookInputs(main)
                         }
                     }
@@ -345,7 +345,7 @@ fun AppleSignInScreen(
                 val token = raw?.trim('"')?.replace("\\\"", "\"").orEmpty()
                 if (!captured && token.isNotBlank() && token != "null" && token.length > 20) {
                     captured = true
-                    status = "Signed in — saving token…"
+                    status = com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.signin_saving_token)
                     CookieManager.getInstance().flush()
                     onToken(token)
                 }
@@ -584,14 +584,14 @@ private fun connectHtml(devToken: String): String = """
   .wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:22px;text-align:center;padding:24px}
   h1{font-size:26px;margin:0;font-weight:600}
   p{font-size:15px;color:#bbb;margin:0;max-width:640px;line-height:1.4}
-  #go{font-size:20px;font-weight:600;color:#fff;background:#FA233B;border:none;border-radius:40px;padding:16px 42px;cursor:pointer}
+  #go{font-size:20px;font-weight:600;color:#fff;background:#0091FF;border:none;border-radius:40px;padding:16px 42px;cursor:pointer}
   #go:focus{outline:3px solid #fff;outline-offset:3px}
   #err{color:#ff8a8a;font-size:13px;min-height:16px}
 </style></head><body>
 <div class="wrap">
-  <h1>Connect to Apple Music</h1>
-  <p>Press Connect, then sign in with your Apple ID. A verification code may be sent to your other Apple devices.</p>
-  <button id="go" autofocus>Connect</button>
+  <h1>${com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.signin_connect_title)}</h1>
+  <p>${com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.signin_html_desc)}</p>
+  <button id="go" autofocus>${com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.signin_html_btn)}</button>
   <div id="err"></div>
 </div>
 <script src="https://js-cdn.music.apple.com/musickit/v3/musickit.js" data-web-components async
@@ -609,19 +609,19 @@ private fun connectHtml(devToken: String): String = """
       app: { name: 'Apple Music TV', build: '1.0' }
     });
   }
-  document.addEventListener('musickitloaded', function(){ ready=true; console.log('musickitloaded'); setErr('Ready — press Connect'); });
+  document.addEventListener('musickitloaded', function(){ ready=true; console.log('musickitloaded'); setErr('${com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.signin_html_ready)}'); });
   // Fallback: some builds don't fire musickitloaded reliably; poll for the global.
   var t=setInterval(function(){ if(window.MusicKit){ ready=true; clearInterval(t); console.log('MusicKit global present'); } }, 400);
   document.getElementById('go').addEventListener('click', async function(ev){
     ev.preventDefault();
-    setErr('Connecting…');
+    setErr('${com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.signin_html_connecting)}');
     try {
       var music = await ensure();
       console.log('calling authorize()');
       var mut = await music.authorize();       // opens Apple sign-in, resolves with the MUT
       console.log('authorize returned, mutLen='+(mut?(''+mut).length:0));
       if (mut) { window.__amMut = mut; }        // TOKEN_JS also reads MusicKit.getInstance().musicUserToken
-      setErr(mut ? 'Signed in' : 'No token returned');
+      setErr(mut ? '${com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.signin_html_signed_in)}' : '${com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.signin_html_no_token)}');
     } catch(e){ console.log('authorize error: '+(e&&e.message?e.message:e)); setErr('' + (e && e.message ? e.message : e)); }
     return false;
   });

@@ -63,16 +63,23 @@ fun SpicyLyricsPanel(
 ) {
     // Pronunciation: romanize the lyrics off the main thread (dictionary-backed Japanese etc. is heavy),
     // keyed on the lyrics + the toggle. Null until computed / when off. Applied per-word below so the
-    // renderer can draw romaji/pinyin under the original text.
-    val romanizedData by androidx.compose.runtime.produceState<List<List<String?>>?>(null, lyrics, romanize, romanizeReloadKey) {
+    // renderer directly replaces non-Latin lines with their romanized form (without duplicating original text).
+    val romanizedPair by androidx.compose.runtime.produceState<Pair<List<List<String?>>, List<List<String?>>>?>(null, lyrics, romanize, romanizeReloadKey) {
         value = if (!romanize || lyrics.isEmpty()) null
             else runCatching {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                    com.applemusicktv.lyrics.spicy.romanization.RomanizationService.romanize(leadWordTexts(lyrics))
+                    val lead = com.applemusicktv.lyrics.spicy.romanization.RomanizationService.romanize(leadWordTexts(lyrics))
+                    val bgInputs = bgWordTexts(lyrics)
+                    val bg = if (bgInputs.any { it.isNotEmpty() }) {
+                        com.applemusicktv.lyrics.spicy.romanization.RomanizationService.romanize(bgInputs)
+                    } else emptyList()
+                    lead to bg
                 }
             }.getOrNull()
     }
-    val built = remember(lyrics, romanizedData, translations, translationsBg, translateNonLatinOnly) { buildSpicyDocument(lyrics, romanizedData, translations, translationsBg, translateNonLatinOnly) }
+    val built = remember(lyrics, romanizedPair, translations, translationsBg, translateNonLatinOnly) {
+        buildSpicyDocument(lyrics, romanizedPair?.first, romanizedPair?.second, translations, translationsBg, translateNonLatinOnly)
+    }
     val romanizeActive = romanize && built.lines.any { l -> l.words.any { it.romanizedText != null } }
     // Footer under the lyrics: "Written by …", "Provided by: <origin>", the community note, and the
     // "Made by @…" / "Uploaded by @…" credits with avatars — exactly like Spicy Player.
@@ -174,10 +181,30 @@ private fun leadWordTexts(lyrics: List<LyricLine>): List<List<String>> {
     }
 }
 
+private fun bgWordTexts(lyrics: List<LyricLine>): List<List<String>> {
+    if (lyrics.isEmpty() || lyrics.all { it.startMs < 0 }) return emptyList()
+    return lyrics.map { ln ->
+        val bg = ln.background
+        when {
+            ln.startMs < 0 || bg == null -> emptyList()
+            bg.words.isNotEmpty() -> bg.words.map { it.text }
+            else -> tokenize(bg.text, bg.startMs, if (bg.endMs > 0) bg.endMs else ln.endMs).map { it.text }
+        }
+    }
+}
+
 /** Our LyricLine list → Spicy renderer lines. Lead + background become sibling lines sharing a groupId. */
-private fun buildSpicyDocument(lyrics: List<LyricLine>, romanized: List<List<String?>>? = null, translations: List<String> = emptyList(), translationsBg: List<String> = emptyList(), nonLatinOnly: Boolean = false): SpicyDoc {
+private fun buildSpicyDocument(
+    lyrics: List<LyricLine>,
+    romanized: List<List<String?>>? = null,
+    romanizedBg: List<List<String?>>? = null,
+    translations: List<String> = emptyList(),
+    translationsBg: List<String> = emptyList(),
+    nonLatinOnly: Boolean = false,
+): SpicyDoc {
     if (lyrics.isEmpty()) return SpicyDoc(emptyList(), LyricsType.Static)
     fun rom(line: Int, word: Int): String? = romanized?.getOrNull(line)?.getOrNull(word)
+    fun romBg(line: Int, word: Int): String? = romanizedBg?.getOrNull(line)?.getOrNull(word)
     // A translation gloss for line i, only when it's real (non-blank, and not identical to the original —
     // skips instrumentals / untranslatable lines / lines already in the target language). Built as a
     // BACKGROUND-role sibling so it inherits the layout/scroll machinery, flagged isTranslation.
@@ -228,8 +255,10 @@ private fun buildSpicyDocument(lyrics: List<LyricLine>, romanized: List<List<Str
 
         ln.background?.let { bg ->
             val bgEnd = if (bg.endMs > 0) bg.endMs else ln.endMs
-            val bgWords = if (bg.words.isNotEmpty()) bg.words.map { SWord(it.text, it.startMs, it.endMs) }
-                else tokenize(bg.text, bg.startMs, bgEnd)
+            val bgWords = (if (bg.words.isNotEmpty()) bg.words.map { SWord(it.text, it.startMs, it.endMs) }
+                else tokenize(bg.text, bg.startMs, bgEnd))
+                .mapIndexed { wi, w -> w.copy(romanizedText = romBg(i, wi)) }
+                .let(::splitRomanizedForWrap)
             out.add(SLine(bgWords, bg.startMs, bgEnd, role = LineRole.BACKGROUND, groupId = i, oppositeAligned = true))
             bgTransLine(i, bg.startMs, bgEnd, bg.text)?.let { out.add(it) }
         }

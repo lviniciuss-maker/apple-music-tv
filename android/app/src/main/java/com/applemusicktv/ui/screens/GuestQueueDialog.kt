@@ -64,15 +64,15 @@ fun GuestQueueDialog(
                     // shows in full (they were being cut off). Selected row = red-tint fill + check,
                     // hairline dividers between rows — Apple-style.
                     Column(Modifier.weight(1f)) {
-                        Text("Guest Queue", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.np_guest_queue), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            "Scan with a phone to search and add songs to the queue.",
+                            androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.guest_scan_sub),
                             fontSize = 12.sp, color = Color(0xFF9A9A9C),
                         )
                         Spacer(Modifier.height(16.dp))
                         Text(
-                            "GUESTS MAY",
+                            androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.guest_may),
                             fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF808082),
                             letterSpacing = 0.8.sp,
                         )
@@ -94,8 +94,8 @@ fun GuestQueueDialog(
                                 AmClickBox(
                                     onClick = { guestPrefs.setLevel(l) },
                                     shape = RoundedCornerShape(if (i == 0) 12.dp else 0.dp),
-                                    containerColor = if (selected) Color(0x24FA233B) else Color.Transparent,
-                                    focusedColor = if (selected) Color(0x3AFA233B) else Color(0x1FFFFFFF),
+                                    containerColor = if (selected) Color(0x240091FF) else Color.Transparent,
+                                    focusedColor = if (selected) Color(0x3A0091FF) else Color(0x1FFFFFFF),
                                     modifier = Modifier.fillMaxWidth().focusRequester(rowFocus[i]),
                                 ) {
                                     Row(
@@ -105,15 +105,15 @@ fun GuestQueueDialog(
                                         Box(Modifier.width(30.dp), contentAlignment = Alignment.CenterStart) {
                                             com.applemusicktv.ui.components.Icon(
                                                 icon, size = 17.dp,
-                                                color = if (selected) Color(0xFFFA233B) else Color(0xFFC0C0C4),
+                                                color = if (selected) Color(0xFF0091FF) else Color(0xFFC0C0C4),
                                             )
                                         }
                                         Column(Modifier.weight(1f)) {
-                                            Text(l.label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.White)
-                                            Text(l.hint, fontSize = 11.sp, color = Color(0xFF9A9A9C))
+                                            Text(l.localizedLabel(), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.White)
+                                            Text(l.localizedHint(), fontSize = 11.sp, color = Color(0xFF9A9A9C))
                                         }
                                         if (selected) com.applemusicktv.ui.components.Icon(
-                                            com.applemusicktv.ui.components.Glyph.CHECK, size = 15.dp, color = Color(0xFFFA233B))
+                                            com.applemusicktv.ui.components.Glyph.CHECK, size = 15.dp, color = Color(0xFF0091FF))
                                     }
                                 }
                             }
@@ -123,12 +123,12 @@ fun GuestQueueDialog(
                 AmClickBox(
                     onClick = onDismiss,
                     shape = RoundedCornerShape(12.dp),
-                    containerColor = Color(0xFFFA233B), focusedColor = Color(0xFFFF3B51),
+                    containerColor = Color(0xFF0091FF), focusedColor = Color(0xFF33A7FF),
                     focusedScale = 1.03f,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Box(Modifier.fillMaxWidth().padding(vertical = 13.dp), Alignment.Center) {
-                        Text("Done", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                        Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_done), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                     }
                 }
             }

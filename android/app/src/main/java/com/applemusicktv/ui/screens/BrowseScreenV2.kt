@@ -61,11 +61,11 @@ fun BrowseScreenV2(
     if (state.error != null) {
         Box(modifier.fillMaxSize(), Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Could not connect to server", color = Color(0xFFFF453A), fontSize = 16.sp)
+                Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.error_connect_server), color = Color(0xFFFF453A), fontSize = 16.sp)
                 Text(state.error ?: "", color = Color(0xFF555555), fontSize = 12.sp)
                 Spacer(Modifier.height(16.dp))
                 com.applemusicktv.ui.components.AmClickBox(onClick = vm::load, containerColor = AmTokens.Color.Accent, focusedColor = AmTokens.Color.Accent) {
-                    Text("Retry", color = Color.White, modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp))
+                    Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_retry), color = Color.White, modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp))
                 }
             }
         }
@@ -73,7 +73,7 @@ fun BrowseScreenV2(
     }
     if (state.shelves.isEmpty()) {
         Box(modifier.fillMaxSize(), Alignment.Center) {
-            Text("No content available", color = Color(0xFF555555), fontSize = 14.sp)
+            Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.empty_no_content), color = Color(0xFF555555), fontSize = 14.sp)
         }
         return
     }
@@ -233,7 +233,7 @@ private fun VideoRowV2(title: String, videos: List<Song>, playerVm: PlayerViewMo
                         Box(Modifier.width(230.dp).height(129.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF1A1A1A))) {
                             if (v.artworkUrl != null)
                                 AsyncImage(model = v.artworkUrl(480), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                            Box(Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFFA233B)).padding(horizontal = 5.dp, vertical = 1.dp)) {
+                            Box(Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF0091FF)).padding(horizontal = 5.dp, vertical = 1.dp)) {
                                 Text("MV", fontSize = 9.sp, color = Color.White, fontWeight = FontWeight.Bold)
                             }
                         }

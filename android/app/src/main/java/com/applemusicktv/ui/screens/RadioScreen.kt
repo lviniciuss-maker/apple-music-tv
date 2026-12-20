@@ -82,9 +82,9 @@ fun RadioScreen(
         // ── Local Radio (internet-radio directory) ──────────────────────────────
         item {
             Column(Modifier.padding(top = 14.dp)) {
-                Text("Local Radio", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.radio_local_title), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
                     modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
-                Text("Free internet stations from around the world", fontSize = 11.sp, color = Color(0xFF777777),
+                Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.radio_local_sub), fontSize = 11.sp, color = Color(0xFF777777),
                     modifier = Modifier.padding(start = 8.dp, bottom = 12.dp))
                 // Search
                 Row(
@@ -94,21 +94,21 @@ fun RadioScreen(
                     BasicTextField(
                         value = state.query, onValueChange = vm::onQueryChange, singleLine = true,
                         textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
-                        cursorBrush = SolidColor(Color(0xFFFA233B)),
+                        cursorBrush = SolidColor(Color(0xFF0091FF)),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { vm.search() }),
                         modifier = Modifier.weight(1f),
                         decorationBox = { inner ->
-                            if (state.query.isEmpty()) Text("Search stations…", color = Color(0xFF555555), fontSize = 14.sp)
+                            if (state.query.isEmpty()) Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.radio_search_placeholder), color = Color(0xFF555555), fontSize = 14.sp)
                             inner()
                         },
                     )
-                    Chip("Go") { vm.search() }
+                    Chip(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_go)) { vm.search() }
                 }
                 Spacer(Modifier.height(12.dp))
                 // Country chips
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SelChip("Popular", state.activeCountry == "") { vm.selectPopular() }
+                    SelChip(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.radio_popular), state.activeCountry == "") { vm.selectPopular() }
                     state.countries.forEach { c -> SelChip(c, state.activeCountry == c) { vm.selectCountry(c) } }
                     if (adding) {
                         Row(
@@ -118,12 +118,12 @@ fun RadioScreen(
                             BasicTextField(
                                 value = addDraft, onValueChange = { addDraft = it }, singleLine = true,
                                 textStyle = TextStyle(color = Color.White, fontSize = 13.sp),
-                                cursorBrush = SolidColor(Color(0xFFFA233B)),
+                                cursorBrush = SolidColor(Color(0xFF0091FF)),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                 keyboardActions = KeyboardActions(onDone = { vm.addCountry(addDraft); addDraft = ""; adding = false }),
                                 modifier = Modifier.width(120.dp).focusRequester(addFocus),
                                 decorationBox = { inner ->
-                                    if (addDraft.isEmpty()) Text("Country name…", color = Color(0xFF555555), fontSize = 13.sp)
+                                    if (addDraft.isEmpty()) Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.radio_country_placeholder), color = Color(0xFF555555), fontSize = 13.sp)
                                     inner()
                                 },
                             )
@@ -132,14 +132,14 @@ fun RadioScreen(
                 }
                 state.correctionNote?.let {
                     Spacer(Modifier.height(6.dp))
-                    Text("Showing $it", fontSize = 11.sp, color = Color(0xFFFA233B))
+                    Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.radio_showing_fmt, it), fontSize = 11.sp, color = Color(0xFF0091FF))
                 }
             }
         }
         if (state.loading && state.stations.isEmpty()) {
-            item { Box(Modifier.fillMaxWidth().height(120.dp), Alignment.Center) { CircularProgressIndicator(color = Color(0xFFFA233B)) } }
+            item { Box(Modifier.fillMaxWidth().height(120.dp), Alignment.Center) { CircularProgressIndicator(color = Color(0xFF0091FF)) } }
         } else if (state.stations.isEmpty()) {
-            item { Box(Modifier.fillMaxWidth().height(80.dp), Alignment.Center) { Text("No stations found", color = Color(0xFF666666), fontSize = 14.sp) } }
+            item { Box(Modifier.fillMaxWidth().height(80.dp), Alignment.Center) { Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.radio_no_stations), color = Color(0xFF666666), fontSize = 14.sp) } }
         } else {
             items(state.stations, key = { "ir-" + it.id }) { st ->
                 StationRow(st) { playerVm.playInternetRadio(st.name, st.streamUrl, st.tags.ifBlank { st.country }, st.faviconUrl) }
@@ -249,7 +249,7 @@ private fun StationRow(st: RadioStation, onClick: () -> Unit) {
                 ).joinToString(" · ")
                 if (sub.isNotEmpty()) Text(sub, fontSize = 10.sp, color = Color(0xFF777777), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
             }
-            com.applemusicktv.ui.components.Icon(com.applemusicktv.ui.components.Glyph.PLAY, size = 13.dp, color = Color(0xFFFA233B))
+            com.applemusicktv.ui.components.Icon(com.applemusicktv.ui.components.Glyph.PLAY, size = 13.dp, color = Color(0xFF0091FF))
         }
     }
 }
@@ -260,7 +260,7 @@ private fun Chip(label: String, onClick: () -> Unit) {
     com.applemusicktv.ui.components.AmClickBox(
         onClick = onClick,
         shape = RoundedCornerShape(50),
-        containerColor = Color(0xFF2A2A2C), focusedColor = Color(0xFFFA233B),
+        containerColor = Color(0xFF2A2A2C), focusedColor = Color(0xFF0091FF),
         focusedScale = 1.06f,
     ) {
         Text(label, fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
@@ -273,7 +273,7 @@ private fun SelChip(label: String, selected: Boolean, onClick: () -> Unit) {
     com.applemusicktv.ui.components.AmClickBox(
         onClick = onClick,
         shape = RoundedCornerShape(50),
-        containerColor = if (selected) Color(0xFFFA233B) else Color(0xFF2A2A2C),
+        containerColor = if (selected) Color(0xFF0091FF) else Color(0xFF2A2A2C),
         focusedColor = if (selected) Color(0xFFE01F33) else Color(0xFF3A3A3C),
         focusedScale = 1.06f,
     ) {

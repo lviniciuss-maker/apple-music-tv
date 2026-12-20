@@ -17,9 +17,9 @@ import androidx.compose.ui.unit.sp
  */
 object AmTokens {
 
-    /** Colour roles. `accent` is Apple's exact red. Surfaces are translucent glass over the wash. */
+    /** Colour roles. `accent` is Apple Music's Liquid Glass blue (#0091FF). Surfaces are translucent glass over the wash. */
     object Color {
-        val Accent          = androidx.compose.ui.graphics.Color(0xFFFA233B)
+        val Accent          = androidx.compose.ui.graphics.Color(0xFF0091FF)
         val Background      = androidx.compose.ui.graphics.Color(0xFF000000)
         /** Card / nav-pill glass — a translucent scrim (real blur only where API >= 31). */
         val SurfaceGlass    = androidx.compose.ui.graphics.Color(0x14FFFFFF)

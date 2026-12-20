@@ -50,11 +50,11 @@ fun HomeScreenV2(
     if (state.error != null) {
         Box(modifier.fillMaxSize(), Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Could not connect to server", color = Color(0xFFFF453A), fontSize = 16.sp)
+                Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.error_connect_server), color = Color(0xFFFF453A), fontSize = 16.sp)
                 Text(state.error ?: "", color = Color(0xFF555555), fontSize = 12.sp)
                 Spacer(Modifier.height(16.dp))
                 com.applemusicktv.ui.components.AmClickBox(onClick = vm::load, containerColor = AmTokens.Color.Accent, focusedColor = AmTokens.Color.Accent) {
-                    Text("Retry", color = Color.White, modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp))
+                    Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_retry), color = Color.White, modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp))
                 }
             }
         }
@@ -62,7 +62,7 @@ fun HomeScreenV2(
     }
     if (state.sections.isEmpty()) {
         Box(modifier.fillMaxSize(), Alignment.Center) {
-            Text("No content — set your Music User Token", color = Color(0xFF555555), fontSize = 14.sp)
+            Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.empty_no_mut_home), color = Color(0xFF555555), fontSize = 14.sp)
         }
         return
     }
@@ -161,12 +161,12 @@ private fun HomeRefreshBanner(isLoading: Boolean, onRefresh: () -> Unit) {
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Oops — there was an issue loading your music", color = Color.White, fontSize = 15.sp)
-                Text(if (spinning) "Refreshing…" else "Showing charts for now. Select to try again.",
+                Text(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.home_issue_loading), color = Color.White, fontSize = 15.sp)
+                Text(if (spinning) androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.home_refreshing) else androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.home_showing_charts),
                     color = Color(0xB3FFFFFF), fontSize = 12.sp)
             }
             if (spinning) RefreshSpinner(Modifier.padding(start = 16.dp).size(18.dp))
-            else Text("↻  Refresh", color = Color(0xFFFF453A), fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp))
+            else Text("↻  " + androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.action_refresh), color = Color(0xFFFF453A), fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp))
         }
     }
 }

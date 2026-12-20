@@ -25,7 +25,7 @@ import javax.crypto.spec.SecretKeySpec
 class CencDecryptor(private val keyHex: String) {
 
     private val key: ByteArray = keyHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
-    var ivSize: Int = 8; private set
+    @Volatile var ivSize: Int = 8; private set
 
     // ---- init segment -----------------------------------------------------
 
@@ -62,7 +62,7 @@ class CencDecryptor(private val keyHex: String) {
             if (size < 8 || i + size > end) break
             val type = type4(b, i + 4)
             when {
-                type == "pssh" || type == "sinf" -> { /* drop */ }
+                type == "pssh" || type == "sinf" || (top && (type == "sidx" || type == "styp")) -> { /* drop */ }
                 type == "enca" -> {
                     // enca payload starts after 8-byte header; first 8 bytes reserved +
                     // 2 data_reference_index; AudioSampleEntry layout identical to mp4a.
@@ -154,7 +154,7 @@ class CencDecryptor(private val keyHex: String) {
     }
 
     /** sidx (v0) indexing each moof+mdat fragment so the stream is seekable. */
-    private fun buildSidx(timescale: Int, durations: List<Long>, refSizes: List<Int>): ByteArray {
+    fun buildSidx(timescale: Int, durations: List<Long>, refSizes: List<Int>): ByteArray {
         val n = durations.size
         val payload = ByteArrayOutputStream()
         fun w32(v: Long) { payload.write((v ushr 24).toInt() and 0xff); payload.write((v ushr 16).toInt() and 0xff); payload.write((v ushr 8).toInt() and 0xff); payload.write(v.toInt() and 0xff) }
@@ -174,7 +174,7 @@ class CencDecryptor(private val keyHex: String) {
     }
 
     /** Audio track timescale from moov > trak > mdia > mdhd (fallback 44100). */
-    private fun readTimescale(b: ByteArray): Int {
+    fun readTimescale(b: ByteArray): Int {
         for (i in 0..b.size - 12) {
             if (b[i].toInt() == 'm'.code && b[i + 1].toInt() == 'd'.code &&
                 b[i + 2].toInt() == 'h'.code && b[i + 3].toInt() == 'd'.code
@@ -189,27 +189,67 @@ class CencDecryptor(private val keyHex: String) {
 
     // ---- media segment ----------------------------------------------------
 
-    /** Decrypt one media segment (may contain several moof/mdat pairs). Returns clear
-     *  bytes with the same box layout (senc/saiz/saio left in place but now inert). */
-    fun decryptSegment(seg: ByteArray): ByteArray {
-        val out = seg.copyOf()
+    /** Clear fragment bytes plus per-moof+mdat sizes & durations (for synthesizing a seekable sidx on cache write). */
+    data class DecryptedSegment(
+        val bytes: ByteArray,
+        val fragSizes: IntArray,
+        val fragDurations: LongArray,
+    )
+
+    /** Decrypt one media segment (may contain one or more moof/mdat pairs), rewriting each moof
+     *  to strip senc/saiz/saio/seig and patch trun.data_offset so ExoPlayer decodes it as clean fMP4. */
+    fun decryptSegment(seg: ByteArray): ByteArray = decryptSegmentWithMeta(seg).bytes
+
+    /** Same as [decryptSegment], also returning fragment sizes and durations for sidx assembly. */
+    fun decryptSegmentWithMeta(seg: ByteArray): DecryptedSegment {
+        val out = ByteArrayOutputStream(seg.size)
+        val fragSizes = ArrayList<Int>(4)
+        val fragDurations = ArrayList<Long>(4)
         var i = 0
+        var pendingMoof: ByteArray? = null
         var pendingIvs: List<ByteArray> = emptyList()
         var pendingSubs: List<List<Pair<Int, Int>>> = emptyList()
-        var pendingSizes: IntArray = IntArray(0)
-        while (i + 8 <= out.size) {
-            val size = be32(out, i)
-            if (size < 8 || i + size > out.size) break
-            when (type4(out, i + 4)) {
+        var pendingSizes = IntArray(0)
+        var pendingDur = 0L
+        while (i + 8 <= seg.size) {
+            val size = be32(seg, i)
+            if (size < 8 || i + size > seg.size) break
+            when (type4(seg, i + 4)) {
                 "moof" -> {
-                    val info = parseMoof(out, i, i + size)
-                    pendingIvs = info.ivs; pendingSubs = info.subs; pendingSizes = info.sizes
+                    val info = parseMoof(seg, i, i + size)
+                    pendingIvs = info.ivs
+                    pendingSubs = info.subs
+                    pendingSizes = info.sizes
+                    pendingDur = info.durationTs
+                    pendingMoof = rewriteMoof(seg, i, i + size)
                 }
-                "mdat" -> decryptMdat(out, i + 8, i + size, pendingIvs, pendingSubs, pendingSizes)
+                "mdat" -> {
+                    val copy = seg.copyOfRange(i, i + size)
+                    decryptMdat(copy, 8, size, pendingIvs, pendingSubs, pendingSizes)
+                    val moof = pendingMoof
+                    if (moof != null) {
+                        out.write(moof)
+                        out.write(copy)
+                        fragSizes.add(moof.size + copy.size)
+                        fragDurations.add(pendingDur)
+                        pendingMoof = null
+                    } else {
+                        out.write(copy)
+                        fragSizes.add(copy.size)
+                        fragDurations.add(0L)
+                    }
+                }
+                "sidx", "styp" -> { /* drop: offsets don't match rewritten moof sizes */ }
+                "moov" -> writeBox(out, "moov", rewriteBoxes(seg, i + 8, i + size, top = false))
+                else -> out.write(seg, i, size)
             }
             i += size
         }
-        return out
+        return DecryptedSegment(
+            bytes = out.toByteArray(),
+            fragSizes = fragSizes.toIntArray(),
+            fragDurations = fragDurations.toLongArray(),
+        )
     }
 
     private class MoofInfo(val ivs: List<ByteArray>, val subs: List<List<Pair<Int, Int>>>, val sizes: IntArray, val durationTs: Long)

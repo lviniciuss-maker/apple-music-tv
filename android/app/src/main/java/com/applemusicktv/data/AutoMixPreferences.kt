@@ -30,6 +30,13 @@ enum class AutoMixPoint(val id: Int, val label: String, val frac: Float) {
     DYNAMIC(1, "Dynamic (auto-detect)", 1f),
     LATER(2, "Last quarter", 0.75f),
     HALF(3, "Halfway", 0.5f);
+
+    fun localizedLabel(): String = when (this) {
+        END -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.automix_pt_end)
+        DYNAMIC -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.automix_pt_dynamic)
+        LATER -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.automix_pt_later)
+        HALF -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.automix_pt_half)
+    }
     companion object {
         fun from(id: Int) = entries.firstOrNull { it.id == id } ?: END
         /** Basic view cycles END↔DYNAMIC only; LATER/HALF are advanced manual overrides. */

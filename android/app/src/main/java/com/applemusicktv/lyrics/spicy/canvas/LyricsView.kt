@@ -1,29 +1,11 @@
 package com.applemusicktv.lyrics.spicy.canvas
 
-import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
-import androidx.core.graphics.drawable.toBitmap
-import coil.Coil
-import coil.request.ImageRequest
-import coil.request.SuccessResult
-import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -34,7 +16,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
@@ -47,12 +28,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
@@ -64,7 +39,6 @@ import com.applemusicktv.lyrics.spicy.animation.LineAnimState
 import com.applemusicktv.lyrics.spicy.animation.LyricsAnimator
 import com.applemusicktv.lyrics.spicy.models.Line
 import com.applemusicktv.lyrics.spicy.models.LyricsType
-import com.applemusicktv.lyrics.spicy.models.FooterLine
 import com.applemusicktv.lyrics.spicy.models.LyricsFooter
 import com.applemusicktv.lyrics.spicy.parser.LetterSynthesizer
 import com.applemusicktv.lyrics.spicy.support.keepsControlsHidden
@@ -72,7 +46,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.math.roundToInt
 
 /**
  * The main lyrics display component representing the split architecture.
@@ -378,12 +351,10 @@ fun LyricsView(
         var animStates by remember { mutableStateOf<List<LineAnimState>>(emptyList()) }
         var dynamicYOffsets by remember { mutableStateOf(FloatArray(0)) }
         var lastFrameTimeNanos by remember { mutableLongStateOf(0L) }
-        // FPS cap for this MTK Fire TV: the Canvas lyric renderer + Lava Lamp + blobs were ~92% janky at
-        // 60fps. Process heavy work at ~30fps — spring/word-wipe integration uses the real dt, so halving
-        // the rate keeps the animation correct, just stepped in ~33ms increments, and roughly halves the
-        // per-frame GPU/CPU cost. Skipped frames return early before any stepping or Canvas publish.
+        // Full native display refresh rate (60Hz/120Hz) in normal mode for smooth lyric glides.
+        // Keep the ~30fps cap only in Simple / Low Power mode for weak hardware.
         var lastRenderNanos by remember { mutableLongStateOf(0L) }
-        val minFrameIntervalNanos = 32_000_000L  // ~31fps
+        val isSimpleModeUpdated by rememberUpdatedState(config.isSimple)
         
         // The high-frequency animation loop, restarted with each new document's animator and scroll.
         LaunchedEffect(shownId) {
@@ -400,10 +371,8 @@ fun LyricsView(
                     withTimeoutOrNull(REST_POLL_MS) { wake.receive() }
                 }
                 withFrameNanos { frameTimeNanos ->
-                    // 30fps cap: skip this frame's heavy work if we rendered one too recently. dt (below)
-                    // keys off lastFrameTimeNanos, which only advances on processed frames, so springs
-                    // still integrate correctly across the longer step.
-                    if (lastRenderNanos != 0L && frameTimeNanos - lastRenderNanos < minFrameIntervalNanos)
+                    val minFrameIntervalNanos = if (isSimpleModeUpdated) 32_000_000L else 0L
+                    if (minFrameIntervalNanos > 0L && lastRenderNanos != 0L && frameTimeNanos - lastRenderNanos < minFrameIntervalNanos)
                         return@withFrameNanos
                     lastRenderNanos = frameTimeNanos
                     val previousStates = animStates

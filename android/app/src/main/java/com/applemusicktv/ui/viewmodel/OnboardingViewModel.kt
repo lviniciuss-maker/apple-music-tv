@@ -96,11 +96,11 @@ class OnboardingViewModel @Inject constructor(
     }
 
     private fun describeFailure(ip: String): String = when {
-        ip.isEmpty() -> "No address entered."
-        ip.contains(' ') -> "Address contains a space."
+        ip.isEmpty() -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.onb_err_no_ip)
+        ip.contains(' ') -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.onb_err_space)
         !ip.startsWith("http") && !ip.matches(Regex("""^[\d.]+(:\d+)?$""")) ->
-            "Doesn't look like an IP. Expected something like 192.168.1.190"
-        else -> "Couldn't reach $ip. Check the server is running (bun run start) and that the TV and PC are on the same network."
+            com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.onb_err_not_ip)
+        else -> com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.onb_err_unreachable_fmt, ip)
     }
 
     /**

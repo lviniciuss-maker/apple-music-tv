@@ -14,18 +14,26 @@ data class LyricsFooter(
      */
     fun lines(): List<FooterLine> = buildList {
         // Reference order (Syllable/Line/Static applyers): Credits, LyricsProvider, SongInfo.
-        if (songwriters.isNotEmpty()) add(FooterLine("Written by: ${songwriters.joinToString(", ")}", FooterLine.Kind.WRITERS))
+        if (songwriters.isNotEmpty()) {
+            val wText = com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.lyrics_written_by_fmt, songwriters.joinToString(", ")).ifBlank { "Written by: ${songwriters.joinToString(", ")}" }
+            add(FooterLine(wText, FooterLine.Kind.WRITERS))
+        }
         provenance?.let { p ->
-            // The catalogue that answered, as in "Provided by: Apple Music"; a
-            // Spicy Lyrics community sync is "Spicy Lyrics" there.
             val origin = p.contributor?.takeIf(String::isNotBlank)
                 ?.let { if (it == "Spicy Lyrics Community") "Spicy Lyrics" else it } ?: p.provider
-            add(FooterLine("Provided by: $origin", FooterLine.Kind.PROVIDER))
+            val pText = com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.lyrics_provided_by_fmt, origin).ifBlank { "Provided by: $origin" }
+            add(FooterLine(pText, FooterLine.Kind.PROVIDER))
         }
         val spicyCommunity = provenance?.provider == "Spicy Lyrics" && (maker != null || uploader != null)
-        if (spicyCommunity) add(FooterLine("These lyrics have been provided by our community", FooterLine.Kind.NOTE))
-        maker?.let { add(it.line("Made by")) }
-        uploader?.let { add(it.line(if (maker != null) "Uploaded by" else if (spicyCommunity) "Made by" else "Submitted by")) }
+        if (spicyCommunity) {
+            val nText = com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.lyrics_community_note).ifBlank { "These lyrics have been provided by our community" }
+            add(FooterLine(nText, FooterLine.Kind.NOTE))
+        }
+        val sMade = com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.lyrics_made_by).ifBlank { "Made by" }
+        val sUploaded = com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.lyrics_uploaded_by).ifBlank { "Uploaded by" }
+        val sSubmitted = com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.lyrics_submitted_by).ifBlank { "Submitted by" }
+        maker?.let { add(it.line(sMade)) }
+        uploader?.let { add(it.line(if (maker != null) sUploaded else if (spicyCommunity) sMade else sSubmitted)) }
     }
 }
 

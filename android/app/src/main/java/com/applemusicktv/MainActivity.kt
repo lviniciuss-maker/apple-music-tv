@@ -36,6 +36,10 @@ class MainActivity : ComponentActivity() {
     private val pipActionName = "com.applemusicktv.PIP_TOGGLE"
     private var pipReceiver: BroadcastReceiver? = null
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(com.applemusicktv.util.AppLocale.wrapContext(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent { AppShell() }
@@ -57,7 +61,7 @@ class MainActivity : ComponentActivity() {
             this,
             if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
         )
-        val label = if (playing) "Pause" else "Play"
+        val label = getString(if (playing) R.string.action_pause else R.string.action_play)
         val pi = PendingIntent.getBroadcast(
             this, 0,
             Intent(pipActionName).setPackage(packageName),
