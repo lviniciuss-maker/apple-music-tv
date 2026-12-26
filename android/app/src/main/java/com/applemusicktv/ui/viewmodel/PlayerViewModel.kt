@@ -214,6 +214,13 @@ data class PlayerState(
      *  this to fade the OUTGOING song's lyrics out the instant the crossfade starts, instead of
      *  leaving them scrolling until the midpoint display flip. */
     val crossfadeActive:  Boolean         = false,
+    /** True across the ENTIRE real crossfade overlap (plain crossfade or AutoMix), including after
+     *  flipDisplay(), until the fade finishes or is cancelled. Drives the Mixing badge & cover freeze. */
+    val isCrossfading:    Boolean         = false,
+    /** Normalized progress (0f..1f) synchronized with the active crossfade / AutoMix blend. */
+    val crossfadeProgress: Float          = 0f,
+    /** True when the current song arrived via a crossfade (vs manual skip / normal play). */
+    val lastTransitionWasCrossfade: Boolean = false,
     /** Idle minutes before the ambient screensaver; 0 = off (default). */
     val screensaverTimeoutMin: Int        = 0,
     /** What's drawn behind the Now Playing card. */
@@ -369,7 +376,9 @@ class PlayerViewModel @Inject constructor(
 
     /** Guest Queue dialog (Settings / NP menu) reads level+token from here. */
     val guestQueuePrefs: com.applemusicktv.data.GuestQueuePreferences get() = guestPrefs
+    val guestServerUrlFlow: StateFlow<String> get() = webServer.serverUrlFlow
     fun guestServerUrl(): String = webServer.serverUrl()
+    fun ensureGuestServerRunning() { webServer.ensureRunning(viewModelScope) }
 
     /** Settings toggle AND controller R3 both land here. */
     fun toggleRumble() {
@@ -1113,7 +1122,32 @@ class PlayerViewModel @Inject constructor(
         _state.update { it.copy(avOnBluetooth = onBt, avLyricsMs = lyricsMs, avOutputLabel = label) }
     }
 
-    private fun extractAudioQuality(f: androidx.media3.common.Format?): AudioQualityInfo? {
+    /** Per-song real average bitrate (kbps) computed from CENC byte-ranges/cache file or Apple flavor. */
+    private val songAvgBitrateKbps = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    private fun flavorNominalBitrateKbps(flavor: String): Int = when {
+        flavor.contains("ctrp256", ignoreCase = true) || flavor.contains("256") -> 256
+        flavor.contains("ctrp64", ignoreCase = true) || flavor.contains("64") -> 64
+        else -> 0
+    }
+
+    private fun recordBitrateFromFile(song: Song, file: java.io.File, fallbackFlavor: String = "") {
+        val durMs = song.durationMs
+        if (durMs > 1_000L && file.exists() && file.length() > 0L) {
+            val kbps = ((file.length() * 8.0) / (durMs / 1000.0) / 1000.0).toInt()
+            if (kbps in 24..6000) {
+                songAvgBitrateKbps[song.id] = kbps
+                return
+            }
+        }
+        val nominal = flavorNominalBitrateKbps(fallbackFlavor)
+        if (nominal > 0) songAvgBitrateKbps.putIfAbsent(song.id, nominal)
+    }
+
+    private fun extractAudioQuality(
+        f: androidx.media3.common.Format?,
+        songId: String? = _state.value.currentSong?.id,
+    ): AudioQualityInfo? {
         f ?: return null
         val mime = f.sampleMimeType?.lowercase(java.util.Locale.US).orEmpty()
         val codecs = f.codecs?.lowercase(java.util.Locale.US).orEmpty()
@@ -1126,13 +1160,12 @@ class PlayerViewModel @Inject constructor(
         val sampleRateHz = f.sampleRate.takeIf { it > 0 } ?: 0
         val sampleRateKhz = if (sampleRateHz > 0) sampleRateHz / 1000f else 0f
         val isHiRes = isLossless && sampleRateHz > 48_000
-        val rawBitrate = when {
-            f.bitrate > 0 -> f.bitrate
-            f.averageBitrate > 0 -> f.averageBitrate
-            f.peakBitrate > 0 -> f.peakBitrate
+        // Strict priority: real averageBitrate -> CENC/file average or Apple flavor -> 0 (Codec · kHz only, never peak VBR)
+        val bitrateKbps = when {
+            f.averageBitrate > 0 -> (f.averageBitrate + 500) / 1000
+            !songId.isNullOrBlank() -> songAvgBitrateKbps[songId] ?: 0
             else -> 0
         }
-        val bitrateKbps = if (rawBitrate > 0) (rawBitrate + 500) / 1000 else 0
         val codecLabel = when {
             isAtmos -> "Dolby Atmos"
             isAlac -> "ALAC"
@@ -1159,8 +1192,11 @@ class PlayerViewModel @Inject constructor(
         )
     }
 
-    private fun refreshAudioQuality(exo: ExoPlayer = player) {
-        val q = extractAudioQuality(exo.audioFormat)
+    private fun refreshAudioQuality(
+        exo: ExoPlayer = player,
+        songId: String? = _state.value.currentSong?.id,
+    ) {
+        val q = extractAudioQuality(exo.audioFormat, songId)
         if (q != null && _state.value.audioQuality != q) {
             _state.update { it.copy(audioQuality = q) }
         }
@@ -1259,7 +1295,7 @@ class PlayerViewModel @Inject constructor(
                         if (nextUp != null && preloadedForSongId != nextUp.id) {
                             preloadedForSongId = nextUp.id; prefetchSong(nextUp)
                         }
-                        _state.update { it.copy(isPlaying = cfExo.isPlaying, crossfadeActive = false, audioQuality = extractAudioQuality(cfExo.audioFormat)) }
+                        _state.update { it.copy(isPlaying = cfExo.isPlaying, crossfadeActive = false, isCrossfading = false, crossfadeProgress = 1f, audioQuality = extractAudioQuality(cfExo.audioFormat)) }
                         // Rebuilding the MediaSession reinits the audio output pipeline —
                         // defer it so it doesn't gap the audio right at the swap.
                         viewModelScope.launch {
@@ -2337,7 +2373,7 @@ class PlayerViewModel @Inject constructor(
             player.pause()
             awaitingSongStart = null
             lastFormatLoggedFor = null
-            _state.update { it.copy(currentSong = song, song = song, queueIndex = idx, lyrics = emptyList(), motionUrl = null, progressMs = 0L, audioQuality = null) }
+            _state.update { it.copy(currentSong = song, song = song, queueIndex = idx, lyrics = emptyList(), motionUrl = null, progressMs = 0L, crossfadeActive = false, isCrossfading = false, crossfadeProgress = 0f, lastTransitionWasCrossfade = false, audioQuality = null) }
             saveState()
             _videoRequest.value = VideoRequest(song, autoOpen = userOpened)
             return
@@ -2351,7 +2387,7 @@ class PlayerViewModel @Inject constructor(
         awaitingSongStart = song.id
         lastFormatLoggedFor = null
         mainGain?.assignedTrackKey = song.id   // per-track volume-leveling memory (this deck's key)
-        _state.update { it.copy(currentSong = song, song = song, queueIndex = idx, lyrics = lyricsCache[song.id] ?: emptyList(), motionUrl = null, progressMs = 0L, crossfadeActive = false, audioQuality = null) }
+        _state.update { it.copy(currentSong = song, song = song, queueIndex = idx, lyrics = lyricsCache[song.id] ?: emptyList(), motionUrl = null, progressMs = 0L, crossfadeActive = false, isCrossfading = false, crossfadeProgress = 0f, lastTransitionWasCrossfade = false, audioQuality = null) }
         saveState()
         beginReport(song)   // Apple listening history: STOP previous (flush) + START this one
         prefetchAudioFeatures(song)   // outgoing BPM for the next fade's tempo-lock + Get Info
@@ -2470,7 +2506,7 @@ class PlayerViewModel @Inject constructor(
         com.applemusicktv.media.VocalAttenuationProcessor.allowed = song.isVocalAttenuationAllowed
         mainVocal?.trackAllowed = song.isVocalAttenuationAllowed
         lastFormatLoggedFor = null
-        _state.update { it.copy(currentSong = song, song = song, queue = listOf(song), userQueue = emptyList(), queueIndex = 0, lyrics = emptyList(), isFullStream = useFullStream, motionUrl = null, audioQuality = null) }
+        _state.update { it.copy(currentSong = song, song = song, queue = listOf(song), userQueue = emptyList(), queueIndex = 0, lyrics = emptyList(), isFullStream = useFullStream, motionUrl = null, crossfadeActive = false, isCrossfading = false, crossfadeProgress = 0f, lastTransitionWasCrossfade = false, audioQuality = null) }
         _openNowPlaying.tryEmit(Unit)
         val uri = if (useFullStream) repo.streamUrl(song.id) else (song.previewUrl ?: repo.streamUrl(song.id))
         beginReport(song)
@@ -2770,7 +2806,10 @@ class PlayerViewModel @Inject constructor(
             val catId = resolveCatalogCopyId(song)
             if (catId != null && catId != song.id) {
                 webServer.addLog("AMCENC", "decrypt failed for ${song.title} — using catalog copy $catId")
-                buildDecryptedStandaloneSource(song.copy(id = catId))?.let { return it }
+                buildDecryptedStandaloneSource(song.copy(id = catId))?.let { src ->
+                    songAvgBitrateKbps[catId]?.let { songAvgBitrateKbps[song.id] = it }
+                    return src
+                }
             }
             Log.w("AMCENC", "in-app decrypt failed, falling back to MediaDrm path")
         }
@@ -2782,6 +2821,8 @@ class PlayerViewModel @Inject constructor(
                 return null
             }
             val wb = appleClient.getWebPlayback(song.id, bearer, mut)
+            val nominalKbps = flavorNominalBitrateKbps(wb.flavor)
+            if (nominalKbps > 0) songAvgBitrateKbps.putIfAbsent(song.id, nominalKbps)
             Log.i("AMSA", "standalone webPlayback ok song=${song.id} hlsUrl=${wb.hlsUrl.take(60)} direct=${wb.direct}")
             // Uploaded / iTunes-Match: the URL is the user's own unprotected file. Play it directly with a
             // plain (no-DRM) progressive source — no Widevine, no playlist rewrite. On-device upload support.
@@ -2895,6 +2936,7 @@ class PlayerViewModel @Inject constructor(
         // 1. Already decrypted on disk (from prefetch or previous play) → instant 0ms local playback.
         val cached = clearCacheFile(song.id)
         if (cached.exists() && cached.length() > 0) {
+            recordBitrateFromFile(song, cached)
             webServer.addLog("AMCENC", "cache hit song=${song.id} bytes=${cached.length()}")
             return DefaultMediaSourceFactory(context)
                 .createMediaSource(buildMediaItem(song, android.net.Uri.fromFile(cached).toString()))
@@ -2932,6 +2974,8 @@ class PlayerViewModel @Inject constructor(
             val keyUri = wb.keyUri.takeIf { it.isNotBlank() } ?: return@withContext null
             val parsed = com.applemusicktv.media.widevine.HlsCencSession.parsePlaylist(wb.hlsText, wb.hlsUrl)
                 ?: return@withContext null
+            val estKbps = parsed.estimatedAvgBitrateKbps.takeIf { it > 0 } ?: flavorNominalBitrateKbps(wb.flavor)
+            if (estKbps > 0) songAvgBitrateKbps[song.id] = estKbps
 
             // Parallelize Widevine key derivation with init + 1st fragment download on the shared HTTP/2 pool.
             val keyDeferred = async(kotlinx.coroutines.Dispatchers.IO) {
@@ -3062,6 +3106,7 @@ class PlayerViewModel @Inject constructor(
                     val tmp = java.io.File(context.cacheDir, "${out.name}.tmp")
                     tmp.writeBytes(dec.decryptWhole(encrypted))
                     tmp.renameTo(out)   // atomic — a half-written file is never played
+                    recordBitrateFromFile(song, out, wb.flavor)
                     // Bound the decrypt scratch to the user's cap (LRU, keeps the just-written file).
                     com.applemusicktv.util.MediaCacheManager.trim(context, cachePrefs.getCap())
                     webServer.addLog("AMCENC", "song=${song.id} in=${encrypted.size} out=${out.length()} ${System.currentTimeMillis() - t0}ms ${if (foreground) "fg" else "bg"}")
@@ -3113,7 +3158,7 @@ class PlayerViewModel @Inject constructor(
             cfExo.addListener(playerListener)
             // Clear the "Mixing" flag so the pill doesn't linger after a pause/skip snap; progress
             // resets to 0 to match the seek above.
-            _state.update { it.copy(isPlaying = cfExo.isPlaying, crossfadeActive = false, progressMs = 0L) }
+            _state.update { it.copy(isPlaying = cfExo.isPlaying, crossfadeActive = false, isCrossfading = false, crossfadeProgress = 0f, lastTransitionWasCrossfade = false, progressMs = 0L) }
             // Rebuilding the MediaSession reinits the audio pipeline — defer so it doesn't gap audio.
             viewModelScope.launch {
                 delay(500)
@@ -3125,7 +3170,7 @@ class PlayerViewModel @Inject constructor(
             player = buildExoPlayer().also { it.addListener(playerListener) }
             mediaSession?.release()
             mediaSession = buildMediaSession(player)
-            _state.update { it.copy(isPlaying = false) }
+            _state.update { it.copy(isPlaying = false, crossfadeActive = false, isCrossfading = false, crossfadeProgress = 0f, lastTransitionWasCrossfade = false) }
         }
     }
 
@@ -3289,8 +3334,9 @@ class PlayerViewModel @Inject constructor(
             val outIdx = s.queue.indexOfFirst { it.id == outgoing.id }.takeIf { it >= 0 } ?: s.queueIndex
             lastFormatLoggedFor = null
             _state.update { it.copy(currentSong = outgoing, song = outgoing, queueIndex = outIdx,
-                crossfadeActive = false, lyrics = lyricsCache[outgoing.id] ?: emptyList(), progressMs = 0L,
-                audioQuality = extractAudioQuality(player.audioFormat)) }
+                crossfadeActive = false, isCrossfading = false, crossfadeProgress = 0f, lastTransitionWasCrossfade = false,
+                lyrics = lyricsCache[outgoing.id] ?: emptyList(), progressMs = 0L,
+                audioQuality = extractAudioQuality(player.audioFormat, outgoing.id)) }
             loadLyrics(outgoing.id); loadMotion(outgoing.id)
             player.seekTo(0L)
             webServer.addLog("NAV", "prev during mix → back to outgoing ${outgoing.title}")
@@ -4151,7 +4197,7 @@ class PlayerViewModel @Inject constructor(
                                         crossfadeInProgress = false; crossfadeExo = null
                                         cfExoErrListener?.let { runCatching { cfExo.removeListener(it) } }; cfExoErrListener = null
                                         try { cfExo.stop(); cfExo.release() } catch (_: Exception) {}
-                                        _state.update { it.copy(crossfadeActive = false) }
+                                        _state.update { it.copy(crossfadeActive = false, isCrossfading = false, crossfadeProgress = 0f) }
                                     }
                                 }
                             }
@@ -4197,7 +4243,8 @@ class PlayerViewModel @Inject constructor(
                                 _state.update { it.copy(
                                     currentSong = prevSong, song = prevSong,
                                     queue = preFadeQueue, queueIndex = preFadeIdx, userQueue = preFadeUserQueue,
-                                    crossfadeActive = false,
+                                    crossfadeActive = false, isCrossfading = false, crossfadeProgress = 0f,
+                                    lastTransitionWasCrossfade = false,
                                     lyrics = if (flipped) emptyList() else it.lyrics,
                                     motionUrl = if (flipped) null else it.motionUrl,
                                 )}
@@ -4265,7 +4312,8 @@ class PlayerViewModel @Inject constructor(
                                     currentSong = nextSong, song = nextSong, lyrics = emptyList(), motionUrl = null,
                                     queue = newQueue, queueIndex = actualNextIdx, userQueue = newUserQueue,
                                     progressMs = 0L, crossfadeActive = false,
-                                    audioQuality = extractAudioQuality(cfExo.audioFormat),
+                                    lastTransitionWasCrossfade = true,
+                                    audioQuality = extractAudioQuality(cfExo.audioFormat, nextSong.id),
                                 )}
                                 loadLyrics(nextSong.id); loadMotion(nextSong.id)
                                 if (nextSong.artistId == null || nextSong.albumId == null) enrichSongIds(nextSong.id)
@@ -4302,7 +4350,7 @@ class PlayerViewModel @Inject constructor(
                                 cfExo.removeListener(errListener)
                                 try { cfExo.stop(); cfExo.release() } catch (_: Exception) {}
                                 oldPlayer.volume = startVol
-                                _state.update { it.copy(crossfadeActive = false) }
+                                _state.update { it.copy(crossfadeActive = false, isCrossfading = false, crossfadeProgress = 0f) }
                                 return@launch
                             }
                             webServer.addLog("AMIX", "AMIX pre-wait: cfExo ready in ${waitedMs}ms")
@@ -4322,8 +4370,10 @@ class PlayerViewModel @Inject constructor(
                             // never at the very end. (Was coerceIn(0.12,0.5): a 0.12 floor let
                             // short effective fades flip early, and nothing logged the moment.)
                             val flipFrac = ((effectiveFadeMs / 2f - 1000f) / effectiveFadeMs).coerceIn(0.35f, 0.5f)
+                            _state.update { it.copy(isCrossfading = true, crossfadeProgress = 0f) }
                             for (i in 1..steps) {
                                 val frac = i.toFloat() / steps
+                                _state.update { it.copy(isCrossfading = true, crossfadeProgress = frac) }
                                 if (amOn) {
                                     // Equal-power (sin/cos): constant perceived loudness across the
                                     // overlap — a linear fade dips ~6 dB at the midpoint.
@@ -4443,7 +4493,7 @@ class PlayerViewModel @Inject constructor(
                                 restoreAutoMixSpeed()   // glide a tempo-locked incoming track back to 1×
                                 webServer.addLog("CFXO", "fade complete → cfExo isPlaying=${cfExo.isPlaying}")
                                 mediaSession?.release(); mediaSession = buildMediaSession(cfExo)
-                                _state.update { it.copy(isPlaying = cfExo.isPlaying, audioQuality = extractAudioQuality(cfExo.audioFormat)) }
+                                _state.update { it.copy(isPlaying = cfExo.isPlaying, crossfadeActive = false, isCrossfading = false, crossfadeProgress = 1f, audioQuality = extractAudioQuality(cfExo.audioFormat, nextSong.id)) }
                                 val sNow = _state.value
                                 val prefetchNext = sNow.userQueue.firstOrNull() ?: sNow.queue.getOrNull(sNow.queueIndex + 1)
                                 if (prefetchNext != null && preloadedForSongId != prefetchNext.id) {
@@ -4513,7 +4563,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     private fun showAuthNotification() {
-        val url = webServer.serverUrl().replace(":8080", "").let { "$it:8080" }
+        val url = webServer.serverUrl().ifBlank { "http://<tv-ip>:${webServer.port}" }
         showNotification(
             title = com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.notif_token_expired_title),
             body  = com.applemusicktv.util.AppLocale.getString(com.applemusicktv.R.string.notif_token_expired_body_fmt, url),

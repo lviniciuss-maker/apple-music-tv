@@ -60,6 +60,12 @@ class OnboardingViewModel @Inject constructor(
     val signInWebServer: InAppWebServer get() = webServer
 
     init {
+        viewModelScope.launch {
+            webServer.serverUrlFlow.collect { url ->
+                _state.update { it.copy(phoneUrl = url) }
+            }
+        }
+        webServer.refreshServerUrl()
         // Phone chose "type my Apple ID here" on :8080 → bring the sign-in up on this TV.
         viewModelScope.launch {
             webServer.signInRequests.collect { _state.update { it.copy(openSignIn = true) } }

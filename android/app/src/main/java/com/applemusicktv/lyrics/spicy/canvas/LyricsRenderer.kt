@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.unit.dp
 import com.applemusicktv.lyrics.spicy.RenderConfig
 import com.applemusicktv.lyrics.spicy.animation.LineAnimState
 import com.applemusicktv.lyrics.spicy.animation.WordAnimState
@@ -55,28 +56,24 @@ private fun DrawScope.drawWipeText(
 
     val fw = fullWidth.coerceAtLeast(1f)
     val w = fragmentWidth.coerceAtLeast(1f)
-    // Reference (Mixed.css): stop2 = stop1 + 20% + --gradient-offset. The offset is 0 in Full
-    // mode but 30% for Simple-mode words/letters, which widens the fade band from 20% to 50% so
-    // the sweep reaches the word's trailing edge smoothly instead of snapping the last ~30% from
-    // dim straight to bright at the Active→Sung flip.
-    val stop1Frac = gradientPositionPercent / 100f
-    val stop2Frac = (gradientPositionPercent + 20f + gradientOffsetPercent) / 100f
-    // RTL mirrors the whole sweep: bright grows from the right instead of the left, so both the
-    // band's position and its colour order flip.
-    val loFrac = if (rtl) 1f - stop2Frac else stop1Frac
-    val hiFrac = if (rtl) 1f - stop1Frac else stop2Frac
+    // Feathered horizontal sweep (Apple Music style): normalize the animator's linear gradient
+    // position to [0..1] and glide a soft ~20dp feathered edge across [0..fw] so light flows
+    // continuously over characters without a hard mid-glyph cut on short or held words.
+    val gradBase = if (gradientOffsetPercent > 0f) -50f else -20f
+    val sweepProgress = ((gradientPositionPercent - gradBase) / (100f - gradBase)).coerceIn(0f, 1f)
+    val featherPx = 20.dp.toPx().coerceAtLeast(1f)
+    val sweepLoX = -featherPx + sweepProgress * (fw + featherPx)
+    val sweepHiX = sweepLoX + featherPx
+    // RTL mirrors the whole sweep: bright grows from the right instead of the left.
+    val bandLoX = if (rtl) fw - sweepHiX else sweepLoX
+    val bandHiX = if (rtl) fw - sweepLoX else sweepHiX
     val leftColor = if (rtl) dim else bright
     val rightColor = if (rtl) bright else dim
 
-    // NO solid-color fast path for off-band fragments: Skia renders the same nominal alpha
-    // slightly darker through a gradient shader than through solid color paint, so a NotSung
-    // word drawn solid next to an active word's shader-drawn dim tail visibly mismatches even
-    // at identical alpha values (the artifact the old dimBoostFor workaround papered over).
-    // Every word goes through the same brush path; the clamped stops below degenerate to a
-    // uniform color when the band lies entirely off this fragment.
-    // Map the (possibly off-fragment) stop positions into the fragment's own 0..1 local space.
-    val localLo = ((loFrac * fw) - startXOffset) / w
-    val localHi = ((hiFrac * fw) - startXOffset) / w
+    // Keep every fragment on the same gradient shader path so dim alpha matches seamlessly
+    // between NotSung words and the unsung tail of the active word.
+    val localLo = (bandLoX - startXOffset) / w
+    val localHi = (bandHiX - startXOffset) / w
 
     // The colour at any local x is the band's linear interpolation, clamped at the ends —
     // exactly what the CSS gradient shows when part of the band lies outside the box. When a
@@ -433,42 +430,30 @@ private fun DrawScope.drawSyllabicLetterFragment(
     // such a fragment about its own centre instead.
     val wrappedContinuation = wLayout.relativeOffset.x < wLayout.startXOffset - 0.5f
     val wordPivotX = if (wrappedContinuation) sPivotX else wordLeftX + wLayout.fullWordWidth * anchor
-    // Offsets are in lyric font sizes (--DefaultLyricsSize); a letter's is applied ×2.
+    // Whole-word gentle lift & scale only (no per-letter vertical jump or individual scale bounce).
     val lyricSize = lyricSizePx(wLayout.textLayoutResult, lineAnim.isBackground)
     val boost = config.wordMotionBoost
-    val lYShift = boostedLift(lState.yOffset, boost) * lyricSize * 2f
     val containerYShift = boostedLift(wordAnim.yOffset, boost) * lyricSize
     val wordScale = boostedScale(wordAnim.scale, boost)
-    val letterScale = boostedScale(lState.scale, boost)
 
     // Glow shadow tracks the spring in every state (not gated to Active): the animator keeps
-    // stepping scale/glow/yOffset toward their Sung targets after EndTime (checkNextLine), so a
-    // held word's settle tail must stay visible instead of being amputated the instant it's Sung.
-    val lGlowBlur = 4f + 12f * lState.glow
-    val lGlowOpacity = (lState.glow * 1.85f).coerceIn(0f, 1f)  // LetterGlowMultiplier_Opacity = 185%
+    // stepping glow toward its Sung target after EndTime (checkNextLine), so a held word's
+    // settle tail stays visible smoothly.
+    val lGlowBlur = 4f + 8f * lState.glow
+    val lGlowOpacity = (lState.glow * 0.95f).coerceIn(0f, 1f)
     val lShadow = when {
         !lineAnim.suppressShadows && lGlowOpacity > 0.02f ->
             Shadow(color = Color.White.copy(alpha = lGlowOpacity * lineAnim.opacity), blurRadius = lGlowBlur * cssPx(wLayout.textLayoutResult, lineAnim.isBackground))
         else -> null
     }
 
-    // Reference gradient stops are fixed for every state (bright 0.85 / dim 0.35; bg-line
-    // 0.6/0.3 — letters inherit the .bg-line override too); only --gradient-position moves.
-    // Multiplying by line opacity is the only "fade" layer — a NotSung word (position -20) and
-    // an active word's unsung tail land on the identical dim stop, and a Sung line's bright
-    // side (0.85×0.497≈0.42) can never render darker than an inactive line's dim stop
-    // (0.35×0.51≈0.18).
     val isBg = lineAnim.isBackground
     val dim = (if (isBg) 0.3f else config.gradientAlphaDim) * lineAnim.opacity
     val bright = (if (isBg) 0.6f else config.gradientAlphaBright) * lineAnim.opacity
 
     withTransform({
-        // The reference nests letter spans inside the word element: the word's own
-        // scale/translate wraps every letter's individual scale/translate.
         scale(wordScale, wordScale, Offset(wordPivotX, sPivotY))
         translate(top = containerYShift)
-        scale(letterScale, letterScale, Offset(sPivotX, sPivotY))
-        translate(top = lYShift)
     }) {
         if (paintPlan is LyricPaintPlan.InactiveShadow) drawInactiveText(
             wLayout.textLayoutResult, xPos, yPos + scrollOffset, paintPlan, lineAnim.suppressShadows,

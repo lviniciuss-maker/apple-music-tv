@@ -81,6 +81,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -233,9 +234,13 @@ fun NowPlayingScreen(
         val guestEnabled by playerVm.guestQueuePrefs.enabled.collectAsState()
         val guestLevel by playerVm.guestQueuePrefs.level.collectAsState()
         val guestCornerQr by playerVm.guestQueuePrefs.cornerQr.collectAsState()
+        val guestBaseUrl by playerVm.guestServerUrlFlow.collectAsState()
         val guestOn = guestEnabled && guestLevel != GuestLevel.OFF && guestCornerQr
         if (guestOn) {
-            LaunchedEffect(Unit) { playerVm.guestQueuePrefs.ensureToken() }
+            LaunchedEffect(Unit) {
+                playerVm.guestQueuePrefs.ensureToken()
+                playerVm.ensureGuestServerRunning()
+            }
         }
         val guestToken by playerVm.guestQueuePrefs.token.collectAsState()
         var qrShown by remember { mutableStateOf(false) }
@@ -353,18 +358,67 @@ fun NowPlayingScreen(
                     val npAspectInset = ((npCfg.screenWidthDp - npCfg.screenHeightDp * 1.9f) / 2f)
                         .coerceAtLeast(0f).dp
 
-                    // Coordinated cover+title transition on song change.
+                    // Coordinated metadata & AutoMix-style cover Luma Dissolve choreography:
+                    // - Manual skip / crossfade OFF: fast normal transition for title + cover together.
+                    // - Crossfade ON: title/artist/progress update FIRST, background palette shifts in
+                    //   parallel, then ~0.8s later the old static cover dissolves over ~1.8s via Screen
+                    //   luma blend so bright areas linger last while the new cover emerges underneath.
                     val npContentFade = remember { androidx.compose.animation.core.Animatable(1f) }
                     var shownNpSong by remember { mutableStateOf(song) }
-                    LaunchedEffect(song.id, song.title, song.artistName) {
-                        if (shownNpSong.id == song.id && shownNpSong.title == song.title && shownNpSong.artistName == song.artistName) return@LaunchedEffect
-                        npContentFade.animateTo(0f, tween(220))
-                        shownNpSong = song
-                        npContentFade.animateTo(1f, tween(450))
-                    }
+                    var shownArtSong by remember { mutableStateOf(song) }
+                    var dissolvingOldArtUrl by remember { mutableStateOf<String?>(null) }
+                    var dissolvingOldArtBitmap by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+                    val artDissolveProgress = remember { androidx.compose.animation.core.Animatable(0f) }
 
                     val coverUrl = if (state.isLiveRadio && !state.isPlaying && state.radioStationArt != null)
-                        state.radioStationArt else shownNpSong.artworkUrl(1000)
+                        state.radioStationArt else shownArtSong.artworkUrl(1000)
+                    // Keep the currently displayed static cover decoded in memory so crossfade freeze
+                    // & Luma Dissolve start at frame 0 with no blink and zero extra video decoders.
+                    val currentStaticCoverBmp = rememberCoverBitmap(coverUrl, size = 512)
+                    val currentStaticCoverImg = remember(currentStaticCoverBmp) {
+                        currentStaticCoverBmp?.asImageBitmap()
+                    }
+                    val latestStaticImg by rememberUpdatedState(currentStaticCoverImg)
+                    val latestCoverUrl by rememberUpdatedState(coverUrl)
+                    val latestWasCrossfade by rememberUpdatedState(state.lastTransitionWasCrossfade)
+
+                    LaunchedEffect(song.id, song.title, song.artistName) {
+                        val sameMeta = shownNpSong.id == song.id && shownNpSong.title == song.title && shownNpSong.artistName == song.artistName
+                        if (sameMeta && shownArtSong.id == song.id) return@LaunchedEffect
+
+                        val isCrossfadeChange = latestWasCrossfade && shownArtSong.id != song.id && !state.isLiveRadio
+                        if (!isCrossfadeChange) {
+                            // Normal fast track change (manual skip, queue tap, or crossfade disabled)
+                            artDissolveProgress.snapTo(0f)
+                            dissolvingOldArtUrl = null
+                            dissolvingOldArtBitmap = null
+                            npContentFade.animateTo(0f, tween(220))
+                            shownNpSong = song
+                            shownArtSong = song
+                            npContentFade.animateTo(1f, tween(450))
+                        } else {
+                            // 1. Metadata updates first (fast & clean) while outgoing cover stays steady
+                            npContentFade.animateTo(0f, tween(160))
+                            shownNpSong = song
+                            npContentFade.animateTo(1f, tween(280))
+                            // 2. Wait until ~0.8s after metadata flip before starting the cover dissolve
+                            kotlinx.coroutines.delay(360L)
+                            // 3. Snapshot outgoing static cover, swap new cover underneath, dissolve over ~1.8s
+                            dissolvingOldArtBitmap = latestStaticImg
+                            dissolvingOldArtUrl = latestCoverUrl
+                            artDissolveProgress.snapTo(1f)
+                            shownArtSong = song
+                            artDissolveProgress.animateTo(
+                                targetValue = 0f,
+                                animationSpec = tween(1800, easing = CubicBezierEasing(0.35f, 0f, 0.25f, 1f)),
+                            )
+                            dissolvingOldArtBitmap = null
+                            dissolvingOldArtUrl = null
+                        }
+                    }
+
+                    val isArtDissolving = artDissolveProgress.value > 0.005f &&
+                        (dissolvingOldArtBitmap != null || dissolvingOldArtUrl != null)
 
                     // Smooth transition between Tablet Diffuse (1f) and Classic Square (0f).
                     val tabletAlpha by animateFloatAsState(
@@ -407,13 +461,24 @@ fun NowPlayingScreen(
                         // A capa sangra nas bordas topo/esquerda/base e dissolve suavemente para a
                         // direita, mesclando-se ao DynamicBackground que serve de fundo às letras.
                         // =========================================================================
+                        // Single-decoder protection for 1x1 animated covers (.m3u8):
+                        // When crossfade starts on the outgoing song, freeze its motion cover to static
+                        // immediately so the TV never holds 2 concurrent video decoders. Once shownArtSong
+                        // switches to the incoming song, the new motion cover loads cleanly underneath.
+                        val freezeOutgoingMotion = state.isCrossfading &&
+                            (shownArtSong.id != song.id || !state.lastTransitionWasCrossfade)
                         val activeMotion1x1 = if (
                             MOTION_ENABLED &&
                             state.motionArtworkEnabled &&
                             !state.isInPip &&
                             !state.lowPowerMode &&
-                            !state.reduceMotion
+                            !state.reduceMotion &&
+                            !freezeOutgoingMotion &&
+                            shownArtSong.id == song.id
                         ) state.motionUrl else null
+                        // During crossfade dissolve, keep the underlying cover at full opacity (fade is
+                        // handled by the top Luma Dissolve layer, not by dimming the base cover).
+                        val artContentAlpha = if (isArtDissolving || (state.isCrossfading && shownArtSong.id != song.id)) 1f else npContentFade.value
 
                         if (tabletAlpha > 0.01f) {
                             TabletDiffusedArtworkLayer(
@@ -421,12 +486,15 @@ fun NowPlayingScreen(
                                 motionUrl = if (tabletDiffuseMode) activeMotion1x1 else null,
                                 motionMaxSize = state.motionArtworkQuality.maxSize,
                                 motionMaxBitrate = state.motionArtworkQuality.maxBitrate,
-                                song = shownNpSong,
+                                song = shownArtSong,
                                 isLiveRadio = state.isLiveRadio,
                                 isPlaying = state.isPlaying,
                                 reduceMotion = state.reduceMotion || state.lowPowerMode,
-                                contentFade = npContentFade.value,
+                                contentFade = artContentAlpha,
                                 layerAlpha = tabletAlpha,
+                                dissolveOldBitmap = dissolvingOldArtBitmap,
+                                dissolveOldUrl = dissolvingOldArtUrl,
+                                dissolveProgress = artDissolveProgress.value,
                             )
                         }
 
@@ -522,10 +590,17 @@ fun NowPlayingScreen(
                                                         spotColor = Color.Black.copy(alpha = 0.78f),
                                                     )
                                                     .clip(artShape)
-                                                    .background(Color(0xFF1A1A2E)),
+                                                    .background(Color(0xFF1A1A2E))
+                                                    // CompositingStrategy.Offscreen applied ONLY on the cover
+                                                    // area and ONLY during the ~1.8s Luma Dissolve (zero cost outside).
+                                                    .then(
+                                                        if (isArtDissolving) Modifier.graphicsLayer {
+                                                            compositingStrategy = CompositingStrategy.Offscreen
+                                                        } else Modifier
+                                                    ),
                                             ) {
                                                 if (state.isLiveRadio) {
-                                                    val letter = (shownNpSong.albumName.ifBlank { shownNpSong.artistName }.ifBlank { shownNpSong.title })
+                                                    val letter = (shownArtSong.albumName.ifBlank { shownArtSong.artistName }.ifBlank { shownArtSong.title })
                                                         .trim().firstOrNull()?.uppercaseChar()?.toString() ?: "♪"
                                                     Box(
                                                         Modifier.fillMaxSize().background(
@@ -540,19 +615,21 @@ fun NowPlayingScreen(
                                                     AsyncImage(
                                                         model = ImageRequest.Builder(LocalContext.current)
                                                             .data(coverUrl)
-                                                            .crossfade(300)
+                                                            .crossfade(if (isArtDissolving) 0 else 300)
                                                             .bitmapConfig(Bitmap.Config.ARGB_8888)
                                                             .allowRgb565(false)
                                                             .build(),
-                                                        contentDescription = shownNpSong.title,
+                                                        contentDescription = shownArtSong.title,
                                                         contentScale = ContentScale.Crop,
                                                         modifier = Modifier
                                                             .fillMaxSize()
-                                                            .graphicsLayer { alpha = npContentFade.value },
+                                                            .graphicsLayer { alpha = artContentAlpha },
                                                     )
                                                 }
                                                 @Suppress("ConstantConditionIf")
-                                                if (!tabletDiffuseMode && activeMotion1x1 != null) {
+                                                // SurfaceView punches through Compose overlays — mount only after the
+                                                // 1.8s Luma Dissolve finishes (also guarantees <= 1 video decoder active).
+                                                if (!tabletDiffuseMode && activeMotion1x1 != null && !isArtDissolving) {
                                                     MotionCover(
                                                         url = activeMotion1x1,
                                                         idle = 0f,
@@ -563,6 +640,14 @@ fun NowPlayingScreen(
                                                         maxVideoSize = state.motionArtworkQuality.maxSize,
                                                         maxVideoBitrate = state.motionArtworkQuality.maxBitrate,
                                                         modifier = Modifier.align(Alignment.Center).size(coverSz),
+                                                    )
+                                                }
+                                                if (isArtDissolving) {
+                                                    CrossfadeLumaDissolveOverlay(
+                                                        oldBitmap = dissolvingOldArtBitmap,
+                                                        oldUrl = dissolvingOldArtUrl,
+                                                        progress = artDissolveProgress.value,
+                                                        modifier = Modifier.fillMaxSize(),
                                                     )
                                                 }
                                                 // Reflexo especular ultra-sutil estilo Apple (sem moldura)
@@ -618,7 +703,11 @@ fun NowPlayingScreen(
                                 var showSleepSubmenu by remember { mutableStateOf(false) }
                                 var showGuestQueue by remember { mutableStateOf(false) }
                                 if (showGetInfo) GetInfoDialog(song, playerVm) { showGetInfo = false }
-                                if (showGuestQueue) GuestQueueDialog(playerVm.guestQueuePrefs, playerVm.guestServerUrl()) { showGuestQueue = false }
+                                if (showGuestQueue) GuestQueueDialog(
+                                    guestPrefs = playerVm.guestQueuePrefs,
+                                    serverUrl = guestBaseUrl,
+                                    onEnsureServer = { playerVm.ensureGuestServerRunning() },
+                                ) { showGuestQueue = false }
                                 if (showAddTo) com.applemusicktv.ui.components.AddToDialog(playerVm, song, onDismiss = { showAddTo = false })
 
                                 // 1. LINHA DE METADADOS (Título + Artista alinhados à esquerda, botão ⋯ à direita — estilo Apple Music)
@@ -693,26 +782,27 @@ fun NowPlayingScreen(
                                     }
                                 }
 
-                                // Audio quality badge + "Mixing" glow pill (both Tablet Diffuse & Classic Square modes)
-                                val mixingNow = state.crossfadeActive && state.autoMixEnabled
+                                // During any crossfade (plain crossfade or AutoMix), temporarily replace
+                                // AudioQualityBadge with the pulsing "Mixing" / "Mixando" badge.
+                                val mixingNow = state.isCrossfading
                                 val mixingFade by animateFloatAsState(
-                                    if (mixingNow) 1f else 0f,
-                                    tween(450, easing = FastOutSlowInEasing),
+                                    targetValue = if (mixingNow) 1f else 0f,
+                                    animationSpec = tween(380, easing = FastOutSlowInEasing),
                                     label = "mixingFade",
                                 )
                                 val audioQuality = state.audioQuality
                                 val showMetaRow = audioQuality != null || mixingFade > 0.01f
-                                Row(
+                                Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(if (showMetaRow) 30.dp else 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    contentAlignment = Alignment.CenterStart,
                                 ) {
-                                    if (audioQuality != null) {
+                                    val qualityAlpha = ((1f - mixingFade) * npContentFade.value).coerceIn(0f, 1f)
+                                    if (audioQuality != null && qualityAlpha > 0.01f) {
                                         AudioQualityBadge(
                                             quality = audioQuality,
-                                            modifier = Modifier.graphicsLayer { alpha = npContentFade.value },
+                                            modifier = Modifier.graphicsLayer { alpha = qualityAlpha },
                                         )
                                     }
                                     if (mixingFade > 0.01f) {
@@ -1075,10 +1165,10 @@ fun NowPlayingScreen(
         }
 
         // Guest Corner QR drawn ON TOP of the diffused artwork layer.
-        if ((guestOn || qrAlpha > 0.01f) && guestToken.isNotBlank()) {
+        if ((guestOn || qrAlpha > 0.01f) && guestToken.isNotBlank() && guestBaseUrl.isNotBlank()) {
             val accent = rememberArtworkPalette(song.artworkUrl(256), seed = song.id).firstOrNull() ?: Color(0xFF0091FF)
             GuestCornerQr(
-                url = "${playerVm.guestServerUrl()}/guest?t=$guestToken",
+                url = "$guestBaseUrl/guest?t=$guestToken",
                 accent = accent,
                 modifier = Modifier
                     .align(Alignment.TopStart)
@@ -1173,6 +1263,9 @@ private fun BoxScope.TabletDiffusedArtworkLayer(
     reduceMotion: Boolean,
     contentFade: Float,
     layerAlpha: Float,
+    dissolveOldBitmap: androidx.compose.ui.graphics.ImageBitmap? = null,
+    dissolveOldUrl: String? = null,
+    dissolveProgress: Float = 0f,
 ) {
     // Debounce breve em `isPlaying` para não dar tranco no Ken Burns ou no vídeo ao trocar de faixa.
     var stablePlaying by remember { mutableStateOf(isPlaying) }
@@ -1282,6 +1375,14 @@ private fun BoxScope.TabletDiffusedArtworkLayer(
                 isPlaying = stablePlaying,
                 contentFade = contentFade,
                 onReady = { motionReady = true },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        if (dissolveProgress > 0.005f && (dissolveOldBitmap != null || dissolveOldUrl != null)) {
+            CrossfadeLumaDissolveOverlay(
+                oldBitmap = dissolveOldBitmap,
+                oldUrl = dissolveOldUrl,
+                progress = dissolveProgress,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -3034,44 +3135,13 @@ private fun WordWipe(
     unsungColor: Color = Color(0xFF76767C),
 ) {
     val f = frac.coerceIn(0f, 1f)
-    val liftPx = with(LocalDensity.current) { 4.dp.toPx() }
-
-    if (rich && slow && (isCurrent || sung) && text.trim().length > 3) {
-        val n = text.length.coerceAtLeast(1)
-        val head = if (sung) n.toFloat() else f * n
-        val rise = (f / 0.35f).coerceIn(0f, 1f)
-        val amt = if (sung) 1f else rise * rise * (3f - 2f * rise)
-        val fs = f * f * (3f - 2f * f)
-        val wordGrow = 1f + 0.20f * sin(fs * Math.PI.toFloat()).coerceIn(0f, 1f)
-        val ann = buildAnnotatedString {
-            text.forEachIndexed { idx, ch ->
-                val local = (head - idx).coerceIn(0f, 1f)
-                val bump = sin(local * Math.PI.toFloat()).coerceIn(0f, 1f)
-                val sungHere = idx < head
-                val sh = if (bump > 0.05f) Shadow(Color.White.copy(alpha = 0.9f * bump), blurRadius = 20f) else null
-                pushStyle(SpanStyle(color = if (sungHere) sungColor else unsungColor, shadow = sh))
-                append(ch.toString())
-                pop()
-            }
-        }
-        Text(
-            ann,
-            modifier = Modifier.graphicsLayer {
-                translationY = -liftPx * amt
-                scaleX = wordGrow; scaleY = wordGrow
-                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
-            },
-            style = TextStyle(fontSize = fontSize, fontWeight = weight, lineHeight = lineHeight, letterSpacing = (-0.4).sp),
-        )
-        return
-    }
-
+    val liftPx = with(LocalDensity.current) { 1.dp.toPx() }
     val rise = (f / 0.35f).coerceIn(0f, 1f)
     val eased = rise * rise * (3f - 2f * rise)
     val amt = when { sung -> 1f; isCurrent -> eased; else -> 0f }
-    val feather = 0.22f
-    val lo = (f - feather).coerceIn(0f, 1f)
-    val hi = (f + feather).coerceIn(0f, 1f)
+    val feather = 0.24f
+    val lo = (-feather + f * (1f + feather)).coerceIn(0f, 1f)
+    val hi = (lo + feather).coerceIn(lo, 1f)
     val brush: Brush = when {
         f <= 0f -> SolidColor(unsungColor)
         f >= 1f -> SolidColor(sungColor)
@@ -3079,7 +3149,7 @@ private fun WordWipe(
     }
     Text(
         text,
-        modifier = if (amt > 0f) Modifier.graphicsLayer { translationY = -liftPx * amt } else Modifier,
+        modifier = if (rich && amt > 0f) Modifier.graphicsLayer { translationY = -liftPx * amt } else Modifier,
         style = TextStyle(fontSize = fontSize, fontWeight = weight, lineHeight = lineHeight, letterSpacing = (-0.4).sp, brush = brush),
     )
 }
@@ -3527,7 +3597,8 @@ internal fun GetInfoDialog(
                 }
                 GetInfoRow(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.info_source), androidx.compose.ui.res.stringResource(if (standalone) com.applemusicktv.R.string.info_source_device else com.applemusicktv.R.string.info_source_server))
                 GetInfoRow(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.info_codec), codec)
-                if ((fmt?.bitrate ?: -1) > 0) GetInfoRow(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.info_bitrate), "${fmt!!.bitrate / 1000} kbps")
+                val avgBitrateKbps = npState.audioQuality?.bitrateKbps ?: 0
+                if (avgBitrateKbps > 0) GetInfoRow(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.info_bitrate), "$avgBitrateKbps kbps")
                 if ((fmt?.sampleRate ?: -1) > 0) GetInfoRow(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.info_sample_rate), "${fmt!!.sampleRate} Hz")
                 if ((fmt?.channelCount ?: -1) > 0) GetInfoRow(androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.info_channels), if (fmt!!.channelCount == 2) androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.info_stereo) else "${fmt.channelCount}")
                 Spacer(Modifier.height(14.dp))
@@ -3641,32 +3712,115 @@ private fun AudioQualityBadge(
     }
 }
 
+/**
+ * Pure-Compose AutoMix Luma-Dissolve overlay (minSdk 23, no extra OpenGL):
+ * Drawn ON TOP of the incoming cover inside an Offscreen-composited cover Box during the ~1.8s
+ * dissolve. As [progress] drops 1f → 0f, dark regions fade away quickly (SrcOver) while bright
+ * highlights linger longest via BlendMode.Screen — zero brightness pop at start or end.
+ */
+@Composable
+private fun CrossfadeLumaDissolveOverlay(
+    oldBitmap: androidx.compose.ui.graphics.ImageBitmap?,
+    oldUrl: String?,
+    progress: Float,
+    modifier: Modifier = Modifier,
+) {
+    val t = progress.coerceIn(0f, 1f)
+    if (t <= 0.005f) return
+    val baseAlpha = (t * t).coerceIn(0f, 1f)
+    val screenAlpha = ((1f - baseAlpha) * t * 1.15f).coerceIn(0f, 0.75f)
+    if (oldBitmap != null) {
+        Canvas(modifier = modifier) {
+            val dstW = size.width.toInt().coerceAtLeast(1)
+            val dstH = size.height.toInt().coerceAtLeast(1)
+            val srcW = oldBitmap.width.coerceAtLeast(1)
+            val srcH = oldBitmap.height.coerceAtLeast(1)
+            val srcAspect = srcW.toFloat() / srcH.toFloat()
+            val dstAspect = dstW.toFloat() / dstH.toFloat()
+            val cropW: Int
+            val cropH: Int
+            val cropX: Int
+            val cropY: Int
+            if (srcAspect > dstAspect) {
+                cropH = srcH
+                cropW = (srcH * dstAspect).toInt().coerceIn(1, srcW)
+                cropX = (srcW - cropW) / 2
+                cropY = 0
+            } else {
+                cropW = srcW
+                cropH = (srcW / dstAspect).toInt().coerceIn(1, srcH)
+                cropX = 0
+                cropY = (srcH - cropH) / 2
+            }
+            val srcOff = IntOffset(cropX, cropY)
+            val srcSz = IntSize(cropW, cropH)
+            val dstSz = IntSize(dstW, dstH)
+            if (baseAlpha > 0.005f) {
+                drawImage(
+                    image = oldBitmap,
+                    srcOffset = srcOff,
+                    srcSize = srcSz,
+                    dstOffset = IntOffset.Zero,
+                    dstSize = dstSz,
+                    alpha = baseAlpha,
+                    blendMode = BlendMode.SrcOver,
+                )
+            }
+            if (screenAlpha > 0.005f) {
+                drawImage(
+                    image = oldBitmap,
+                    srcOffset = srcOff,
+                    srcSize = srcSz,
+                    dstOffset = IntOffset.Zero,
+                    dstSize = dstSz,
+                    alpha = screenAlpha,
+                    blendMode = BlendMode.Screen,
+                )
+            }
+        }
+    } else if (oldUrl != null) {
+        AsyncImage(
+            model = ImageRequest.Builder(LocalContext.current)
+                .data(oldUrl)
+                .crossfade(false)
+                .bitmapConfig(Bitmap.Config.ARGB_8888)
+                .allowRgb565(false)
+                .build(),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.graphicsLayer { alpha = baseAlpha },
+        )
+    }
+}
+
 @Composable
 private fun MixingPill(reduceMotion: Boolean, fade: Float = 1f) {
     val transition = rememberInfiniteTransition(label = "mixingPill")
     val pulse by transition.animateFloat(
-        initialValue = if (reduceMotion) 1f else 0.5f,
+        initialValue = if (reduceMotion) 1f else 0.58f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(animation = tween(900, easing = LinearEasing), repeatMode = AnimRepeatMode.Reverse),
+        animationSpec = infiniteRepeatable(animation = tween(950, easing = FastOutSlowInEasing), repeatMode = AnimRepeatMode.Reverse),
         label = "mixingPulse",
     )
-    val alpha = fade * (if (reduceMotion) 0.9f else 0.55f + 0.45f * pulse)
-    val entranceScale = if (reduceMotion) 1f else 0.9f + 0.1f * fade
-    val scale = (if (reduceMotion) 1f else 1f + 0.06f * pulse) * entranceScale
+    val alpha = (fade * (if (reduceMotion) 0.92f else pulse)).coerceIn(0f, 1f)
     Row(
         modifier = Modifier
-            .graphicsLayer { this.alpha = alpha; scaleX = scale; scaleY = scale; clip = false }
-            .clip(RoundedCornerShape(50))
-            .background(Color(0x26FFFFFF))
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .graphicsLayer { this.alpha = alpha; clip = false }
+            .clip(RoundedCornerShape(6.dp))
+            .background(Color(0x280091FF))
+            .border(0.5.dp, Color(0x665CB8FF), RoundedCornerShape(6.dp))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        com.applemusicktv.ui.components.Icon(Glyph.WAND_RAYS, size = 14.dp, color = Color.White)
+        com.applemusicktv.ui.components.Icon(Glyph.WAND_RAYS, size = 11.dp, color = Color(0xFF5CB8FF))
         Text(
-            androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.np_mixing), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
-            lineHeight = 18.sp,
-            style = TextStyle(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = true)),
+            text = androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.np_mixing),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.35.sp,
+            color = Color.White.copy(alpha = 0.92f),
+            maxLines = 1,
         )
     }
 }

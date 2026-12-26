@@ -143,6 +143,9 @@ fun SpicyLyricsPanel(
         config = (if (richMotion) RenderConfig.FULL else RenderConfig.SIMPLE)
             .copy(
                 distanceBlurEnabled = richMotion,
+                // Keep held/sustained words unified so the 20dp feathered sweep glides smoothly
+                // across the entire word without per-character splits or jumps.
+                lettersEnabled = false,
                 scroll = com.applemusicktv.lyrics.spicy.ScrollConfig(
                     leadMs = earlyScrollMs.toLong(),
                     smooth = smoothScroll,

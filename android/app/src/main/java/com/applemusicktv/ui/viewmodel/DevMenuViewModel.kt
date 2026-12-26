@@ -78,6 +78,11 @@ class DevMenuViewModel @Inject constructor(
     val guestPrefs: com.applemusicktv.data.GuestQueuePreferences get() = guestQueuePrefs
 
     init {
+        viewModelScope.launch {
+            webServer.serverUrlFlow.collect { url ->
+                _state.update { it.copy(webServerUrl = url) }
+            }
+        }
         refresh()
         // Phone chose "type my Apple ID here" on :8080 → bring the sign-in up on this TV.
         viewModelScope.launch {
@@ -92,7 +97,7 @@ class DevMenuViewModel @Inject constructor(
     suspend fun developerToken(): String? = runCatching { repo.getDeveloperToken() }.getOrNull()
 
     fun refresh(onDone: () -> Unit = {}) = viewModelScope.launch {
-        _state.update { it.copy(webServerUrl = webServer.serverUrl()) }
+        _state.update { it.copy(webServerUrl = webServer.refreshServerUrl()) }
         log("INFO", "Refreshing status...")
         runCatching { repo.getAuthStatus() }.onSuccess { s ->
             val localHasMUT = mutPrefs.hasMUT()

@@ -17,7 +17,6 @@ import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.min
-import kotlin.math.pow
 import kotlin.math.sin
 
 /**
@@ -52,7 +51,7 @@ class LyricsAnimator(
         }
 
     // ── Splines ──────────────────────────────────────────────────────────────────────────
-    private val scaleSpline = spline(0f to 0.95f, 0.7f to 1.0505f, 1f to 1f)
+    private val scaleSpline = spline(0f to 0.99f, 0.55f to 1.018f, 1f to 1f)
     // Glow halo: ON in full mode (rises to a peak as the word is sung, then settles), OFF in Low
     // Power / Reduce Motion. The shadow path itself stays ENABLED in both modes (config.glowEnabled
     // stays true) so the inactive-line distance blur — which shares that path — always renders; in
@@ -81,30 +80,22 @@ class LyricsAnimator(
         // Low Power / Reduce Motion (simple): no glow at all — the cheapest, flattest render.
         glowSpline = if (simple) spline(0f to 0f, 1f to 0f)
             else spline(0f to 0f, 0.55f to 1f, 1f to 1f)
-        yOffsetSpline = if (simple) spline(0f to 0.01f, 1f to -0.033f)
-            else spline(0f to 0.01f, 0.9f to -1f / 60f, 1f to 0f)
-        // Resting scale 1.0 (was 0.95): a shrunk pre-sung letter sat at its full-size kerned position,
-        // so the smaller glyph left a wider gap — "spacing between letters on slow words kinda wide".
-        // Full size at rest = natural spacing; the subtle grow still happens while sung (peak 1.06).
-        // Peak trimmed (1.06→1.035): per-letter scale grows each glyph about its own centre, so a held
-        // word's edge letters pushed ~6% past the word box and clipped the next word. 3.5% stays within
-        // the inter-word gap on this layout while keeping a visible grow. (Fine-tune live if needed.)
-        letterScaleSpline = if (simple) spline(0f to 1f, 0.7f to 1.03f, 1f to 1f)
-            else spline(0f to 1f, 0.7f to 1.035f, 1f to 1f)
-        letterYOffsetSpline = if (simple) spline(0f to 0.01f, 0.9f to -1f / 62f, 1f to 0f)
-            else spline(0f to 0.01f, 0.9f to -1f / 56f, 1f to 0f)
+        yOffsetSpline = if (simple) spline(0f to 0f, 1f to -0.008f)
+            else spline(0f to 0f, 0.55f to -0.010f, 1f to 0f)
+        // Held/sustained words keep a smooth horizontal wipe + gentle glow without individual
+        // characters bouncing or scaling out of phase.
+        letterScaleSpline = spline(0f to 1f, 1f to 1f)
+        letterYOffsetSpline = spline(0f to 0f, 1f to 0f)
         dotOpacitySpline = spline(0f to (if (simple) 0.27f else 0.35f), 0.6f to 1f, 1f to 1f)
     }
 
     internal companion object {
         // Word/letter spring tuning (reference "active" values).
         const val SCALE_FREQUENCY = 0.88f
-        const val SCALE_DAMPING = 0.64f
-        const val Y_OFFSET_FREQUENCY = 1.45f
-        // Near-critical (was 0.4, badly underdamped): the lift spring overshot and oscillated, which on
-        // a held/slow word's travelling per-letter bump read as the glyphs bobbing "up and down" like
-        // PowerPoint. Higher damping = a smooth rise that settles without the bounce.
-        const val Y_OFFSET_DAMPING = 0.82f
+        const val SCALE_DAMPING = 0.86f
+        const val Y_OFFSET_FREQUENCY = 1.25f
+        // Near-critical damping: smooth whole-word rise that settles without bouncing.
+        const val Y_OFFSET_DAMPING = 0.92f
         const val GLOW_FREQUENCY = 1.18f
         // Critically damped: an under-damped glow spring (was 0.56) undershot past 0 on a fast
         // drop and sprang back, which read as a blink on slow/held words. ~1.0 settles with no ring.
@@ -556,9 +547,9 @@ class LyricsAnimator(
                 targetScale = scaleSpline.at(percentage)
                 targetYOffset = yOffsetSpline.at(percentage)
                 targetGlow = glowSpline.at(percentage)
-                // Animate: the SLM_Animation keyframes, -27.5% to 100% linearly over the word.
+                // Linear sweep from gradientBase -> 100% over [startMs, endMs] in both Full and Simple modes.
                 targetGradientPos = if (animateStyle) SLM_FROM + (100f - SLM_FROM) * percentage
-                    else gradientBase + 120f * percentage
+                    else gradientBase + (100f - gradientBase) * percentage
             }
             ElementState.NotSung -> {
                 targetScale = scaleSpline.at(0f)
@@ -648,69 +639,35 @@ class LyricsAnimator(
         // word's swell/glow hopped discretely letter-to-letter (a PowerPoint feel on that word
         // while the rest of the display glided); with the continuous position it sweeps smoothly.
         val letterPos = if (activeLetterIndex >= 0) activeLetterIndex + activeLetterPercentage else -1f
-        // Whole-word glow (full mode): a letter-group word is always a held/slow word (only those get
-        // split into letters), so while it's the active word EVERY letter glows at a steady full level
-        // for the word's whole duration — the spring ramps it in at the start and the Sung branch fades
-        // it out at the end. A constant (not glowSpline-by-progress, which stayed ~0 for the first 55%
-        // and read as "glow only shows up at the start/end") keeps the entire word lit throughout.
-        // Scale + yOffset keep their per-letter travelling bump; only glow is unified + steady.
-        val wordGlowTarget = 1f
 
         return word.letters.mapIndexed { k, letter ->
             val letterState = elementState(processedPosition, letter.startMs, letter.endMs)
 
-            // Defaults: resting.
-            var targetScale = letterScaleSpline.at(0f)
-            var targetYOffset = letterYOffsetSpline.at(0f)
+            // Smooth horizontal sweep + subtle travelling glow only — no per-letter jump or scale bounce.
             var targetGlow = glowSpline.at(0f)
 
             if (activeLetterIndex != -1) {
-                // This letter's own continuous phase: 0 at its slice's start, 0→1 across the
-                // slice, 1 after it. Full mode keys its splines off this instead of the active
-                // letter's sawtooth percentage (which reset 1→0 at every boundary — the hop).
                 val u = letterPos - k.toFloat()
                 val localPct = u.coerceIn(0f, 1f)
-                // Simple mode blends by whole-word progress with strength multipliers; full mode
-                // by the active letter's own progress.
                 val percentageCount = if (simple)
                     progress(processedPosition, word.startMs, word.endMs) else localPct
                 val longer = wordDuration > SIMPLE_LETTER_LONGER_THAN_MS
-                val scaleMult = if (simple) (if (longer) SIMPLE_LONGER_SCALE else SIMPLE_SHORTER_SCALE) else 1f
-                val yOffMult = if (simple) (if (longer) SIMPLE_LONGER_Y_OFFSET else SIMPLE_SHORTER_Y_OFFSET) else 1f
                 val glowMult = if (simple) (if (longer) SIMPLE_LONGER_GLOW else SIMPLE_SHORTER_GLOW) else 1f
 
-                val baseScale = letterScaleSpline.at(percentageCount) * scaleMult
-                val baseYOffset = letterYOffsetSpline.at(percentageCount) * yOffMult
                 val baseGlow = glowSpline.at(percentageCount) * glowMult
-
-                val restingScale = letterScaleSpline.at(0f)
-                val restingYOffset = letterYOffsetSpline.at(0f)
                 val restingGlow = glowSpline.at(0f)
-
-                // Continuous distance from this letter's centre (u=0.5) to the travelling
-                // point: 0 mid-slice, 0.5 at slice edges, growing smoothly into neighbours —
-                // replaces the integer letter distance that stepped the falloff per letter.
                 val distance = abs(u - 0.5f)
-                val falloff = (1f / (1f + distance.pow(2.8f))).coerceAtLeast(0f)
                 val glowFalloff = (1f / (1f + distance * 0.9f)).coerceAtLeast(0f)
 
-                targetScale = restingScale + (baseScale - restingScale) * falloff
-                targetYOffset = restingYOffset + (baseYOffset - restingYOffset) * falloff
                 targetGlow = restingGlow + (baseGlow - restingGlow) * glowFalloff
             }
 
-            // Overrides (reference order): NotSung letters reset to resting (full mode only);
-            // Sung letters in a word with no active letter hold GlowSpline.at(SungLetterGlow).
             if (letterState == ElementState.NotSung && !simple) {
-                targetScale = letterScaleSpline.at(0f)
-                targetYOffset = letterYOffsetSpline.at(0f)
                 targetGlow = glowSpline.at(0f)
             } else if (letterState == ElementState.Sung && activeLetterIndex == -1) {
                 targetGlow = glowSpline.at(SUNG_LETTER_GLOW)
             }
 
-            // Gradient: only the actual active letter sweeps (eased; Animate: SLM_Animation's
-            // linear -27.5% to 100%); rest hold base/final.
             val targetGradient = when (letterState) {
                 ElementState.NotSung -> gradientBase
                 ElementState.Sung -> 100f
@@ -722,21 +679,15 @@ class LyricsAnimator(
                 }
             }
 
-            // Glow TRACKS THE GROWTH: the per-letter travelling glow computed above (baseGlow × the
-            // distance falloff) rises as a letter swells and fades as the active position moves on — so
-            // the glow breathes with the scale bump instead of sitting flat. (The old flat
-            // wordGlowTarget override was only there to force the glow visible while the DRAW was broken;
-            // now that the halo renders every frame, the travelling curve is what reads right.)
-
             val s = letterSprings(lineIndex, wordIndex, k)
-            s.scale.setGoal(targetScale)
-            s.yOffset.setGoal(targetYOffset)
+            s.scale.setGoal(1f)
+            s.yOffset.setGoal(0f)
             s.glow.setGoal(targetGlow)
 
             LetterAnimState(
                 gradientPosition = targetGradient,
-                scale = s.scale.step(deltaTime),
-                yOffset = s.yOffset.step(deltaTime),
+                scale = 1f,
+                yOffset = 0f,
                 glow = s.glow.step(deltaTime),
             )
         }

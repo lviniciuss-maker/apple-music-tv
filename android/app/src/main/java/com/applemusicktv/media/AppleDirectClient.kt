@@ -20,6 +20,8 @@ data class WebPlaybackResult(
     val hlsText:  String = "",
     /** Uploaded / iTunes-Match: [hlsUrl] is the user's own UNPROTECTED file (no CENC/HLS). Play directly. */
     val direct:   Boolean = false,
+    /** Apple asset flavor selected (e.g. "28:ctrp256", "32:ctrp64") for average bitrate fallback. */
+    val flavor:   String = "",
 )
 
 const val MV_VIDEO_FILE = "mv_video.m3u8"
@@ -280,18 +282,27 @@ class AppleDirectClient @Inject constructor() {
             // on the HE-AAC/SBR frames of some tracks — that's the standalone chop.
             // AAC-LC has no SBR, so prefer 28:ctrp256; only these two ctrp flavors are
             // Widevine-decryptable on-device. Fall back ctrp256 → ctrp64 → any ctrp.
-            var ctrp256 = ""; var ctrp64 = ""; var anyCtrp = ""
+            var ctrp256 = ""; var ctrp64 = ""; var anyCtrp = ""; var anyCtrpFlavor = ""
             for (i in 0 until assets.length()) {
                 val a = assets.getJSONObject(i)
                 val flavor = a.optString("flavor")
                 when {
                     flavor == "28:ctrp256" -> ctrp256 = a.getString("URL")
                     flavor == "32:ctrp64"  -> ctrp64  = a.getString("URL")
-                    flavor.contains("ctrp") && anyCtrp.isEmpty() -> anyCtrp = a.getString("URL")
+                    flavor.contains("ctrp") && anyCtrp.isEmpty() -> {
+                        anyCtrp = a.getString("URL")
+                        anyCtrpFlavor = flavor
+                    }
                 }
             }
+            val chosenFlavor = when {
+                ctrp256.isNotEmpty() -> "28:ctrp256"
+                ctrp64.isNotEmpty()  -> "32:ctrp64"
+                anyCtrp.isNotEmpty() -> anyCtrpFlavor
+                else -> ""
+            }
             val assetUrl = ctrp256.ifEmpty { ctrp64.ifEmpty { anyCtrp } }
-            Log.i("AMWP", "chose asset flavor=${if (ctrp256.isNotEmpty()) "28:ctrp256" else if (ctrp64.isNotEmpty()) "32:ctrp64" else "other-ctrp"}")
+            Log.i("AMWP", "chose asset flavor=${chosenFlavor.ifEmpty { "direct" }}")
 
             if (assetUrl.isEmpty()) {
                 // Uploaded / iTunes-Match (is-itunes-stream): no CENC asset — Apple returns the user's
@@ -308,7 +319,7 @@ class AppleDirectClient @Inject constructor() {
                 val (mediaUrl, hlsText) = resolveMediaPlaylist(assetUrl, bearer, mut)
                 val keyUri = Regex("""URI="(data:[^"]+)"""").find(hlsText)?.groupValues?.get(1)
                     ?: error("No key URI in HLS manifest")
-                WebPlaybackResult(adamId = adamId, hlsUrl = mediaUrl, keyUri = keyUri, hlsText = hlsText)
+                WebPlaybackResult(adamId = adamId, hlsUrl = mediaUrl, keyUri = keyUri, hlsText = hlsText, flavor = chosenFlavor)
             }
         }
 

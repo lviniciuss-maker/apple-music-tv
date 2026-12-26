@@ -51,7 +51,22 @@ class HlsCencSession(
         val init: SegmentSpec,
         val segments: List<SegmentSpec>,
         val virtualPlaylistBytes: ByteArray,
-    )
+    ) {
+        /** Real average bitrate (kbps) computed from total byte-range size and playlist duration. */
+        val estimatedAvgBitrateKbps: Int
+            get() {
+                if (segments.isEmpty()) return 0
+                var totalBytes = 0L
+                var totalSec = 0.0
+                for (seg in segments) {
+                    val r = seg.range ?: return 0
+                    totalBytes += r.length
+                    totalSec += seg.durationSec
+                }
+                if (totalBytes <= 0L || totalSec <= 1.0) return 0
+                return ((totalBytes * 8.0) / totalSec / 1000.0).toInt()
+            }
+    }
 
     @Volatile private var clearInitBytes: ByteArray? = null
     @Volatile private var timescale: Int = 44_100

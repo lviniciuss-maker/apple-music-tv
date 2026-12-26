@@ -29,8 +29,8 @@ android {
         applicationId = "com.applemusicktv"
         minSdk = 23
         targetSdk = 35
-        versionCode = 6
-        versionName = "2.0"
+        versionCode = 7
+        versionName = "2.1"
         // Set your proxy server IP here
         // Proxy server URL. Set `proxyBaseUrl` in local.properties (gitignored)
         // to your machine's LAN IP, e.g. http://192.168.1.50:3000/. Falls back
@@ -71,13 +71,16 @@ android {
 
     buildTypes {
         getByName("debug") {
+            applicationIdSuffix = ".v2"
+            versionNameSuffix = "-v2"
             signingConfig = signingConfigs.getByName("debug")
         }
-        // Release variant signed with the same committed debug keystore, so a release APK
-        // installs OVER a debug build in place (same signature) — used for on-device
-        // release testing and the CI release artifact. Not Play-publishable (by design).
+        // Release variant: minification disabled to avoid R8/ProGuard runtime crashes
+        // (Moshi, Gson, Hilt, Media3/FFmpeg, Kuromoji). Signed via Android Studio
+        // "Generate Signed APK" with your own release keystore (.jks).
         getByName("release") {
-            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
 

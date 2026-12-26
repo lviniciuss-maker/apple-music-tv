@@ -1,6 +1,8 @@
 package com.applemusicktv.media
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 import com.applemusicktv.data.CrossfadePreferences
 import com.applemusicktv.data.ServerPreferences
@@ -12,7 +14,12 @@ import com.applemusicktv.data.repository.MusicRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import java.io.*
+import java.net.Inet4Address
+import java.net.InetSocketAddress
+import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
@@ -21,6 +28,7 @@ import java.security.KeyPairGenerator
 import java.security.cert.X509Certificate
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocket
 import java.text.SimpleDateFormat
 import java.util.*
 import javax.inject.Inject
@@ -53,6 +61,9 @@ class InAppWebServer @Inject constructor(
     // socket — on this Fire TV the PKCS12 unwrap fails and we fall back to plain HTTP, and an
     // https:// link at a plain-HTTP socket is exactly the "site can't be reached" the guest hit.
     @Volatile private var tlsActive = false
+    @Volatile private var listenerReady = false
+    private val _serverUrlFlow = MutableStateFlow("")
+    val serverUrlFlow: StateFlow<String> get() = _serverUrlFlow
     val port = 8080
     val eventPort = 8081
 
@@ -142,45 +153,105 @@ class InAppWebServer @Inject constructor(
             kmf.init(ks, pw)
             val sslCtx = SSLContext.getInstance("TLS")
             sslCtx.init(kmf.keyManagers, null, null)
-            return sslCtx.serverSocketFactory.createServerSocket(port).also { serverSocket = it; tlsActive = true }
+            val sock = sslCtx.serverSocketFactory.createServerSocket().apply {
+                reuseAddress = true
+                bind(InetSocketAddress("0.0.0.0", port))
+            }
+            serverSocket = sock
+            tlsActive = true
+            return sock
         } catch (e: Exception) {
             addLog("WARN", "TLS init failed (${e.message}) — serving plain HTTP")
-            return ServerSocket(port).also { serverSocket = it; tlsActive = false }
+            val sock = ServerSocket().apply {
+                reuseAddress = true
+                bind(InetSocketAddress("0.0.0.0", port))
+            }
+            serverSocket = sock
+            tlsActive = false
+            return sock
         }
     }
 
     fun start(scope: CoroutineScope) {
-        if (job?.isActive == true) return
+        if (job?.isActive == true) {
+            if (listenerReady) refreshServerUrl()
+            return
+        }
         appScope = scope
         // Stream network-request lines live too, so :8081 and the web page show ALL logs, not just app logs.
         NetworkLog.listener = { line -> broadcastLive(line) }
         // Let any class log to this stream without injecting the server (nav, data loads, lyrics source…).
         com.applemusicktv.data.AppLog.sink = { level, msg -> addLog(level, msg) }
         job = scope.launch(Dispatchers.IO) {
-            val server = try { createListenerSocket() } catch (_: Exception) { return@launch }
-            while (isActive) {
-                try { val s = server.accept(); launch { handle(s) } } catch (_: Exception) { if (!isActive) break }
+            val server = try {
+                createListenerSocket()
+            } catch (e: Exception) {
+                listenerReady = false
+                tlsActive = false
+                _serverUrlFlow.value = ""
+                addLog("ERROR", "Web server bind failed on 0.0.0.0:$port: ${e.message}")
+                return@launch
             }
-            try { server.close() } catch (_: Exception) {}
+            listenerReady = true
+            val boundUrl = computeServerUrl()
+            _serverUrlFlow.value = boundUrl
+            if (boundUrl.isNotEmpty()) {
+                addLog("OK", "Web server started — open $boundUrl on your phone (tls=$tlsActive)")
+                val ip = boundUrl.substringAfter("://").substringBefore(":")
+                addLog("OK", "Event stream: curl http://$ip:$eventPort")
+            } else {
+                addLog("WARN", "Web server bound on 0.0.0.0:$port (tls=$tlsActive) — no LAN IPv4 detected yet")
+            }
+            while (isActive) {
+                try {
+                    val s = server.accept()
+                    launch { handle(s) }
+                } catch (_: Exception) {
+                    if (!isActive) break
+                }
+            }
+            listenerReady = false
+            _serverUrlFlow.value = ""
+            runCatching { server.close() }
         }
         eventJob = scope.launch(Dispatchers.IO) {
-            val server = try { ServerSocket(eventPort).also { eventSocket = it } } catch (e: Exception) {
-                addLog("WARN", "Event port $eventPort in use — kill previous instance and restart")
+            val server = try {
+                ServerSocket().apply {
+                    reuseAddress = true
+                    bind(InetSocketAddress("0.0.0.0", eventPort))
+                }.also { eventSocket = it }
+            } catch (e: Exception) {
+                addLog("WARN", "Event port $eventPort bind failed: ${e.message}")
                 return@launch
             }
             while (isActive) {
-                try { val s = server.accept(); launch { handleEvent(s) } } catch (_: Exception) { if (!isActive) break }
+                try {
+                    val s = server.accept()
+                    launch { handleEvent(s) }
+                } catch (_: Exception) {
+                    if (!isActive) break
+                }
             }
-            try { server.close() } catch (_: Exception) {}
+            runCatching { server.close() }
         }
-        addLog("OK", "Web server started — open ${serverUrl()} on your phone")
-        val ip = serverUrl().substringAfter("://").substringBefore(":")
-        addLog("OK", "Event stream: curl http://$ip:$eventPort")
+    }
+
+    /** Ensure the listener is active and refresh the advertised LAN URL once bound. */
+    fun ensureRunning(fallbackScope: CoroutineScope? = null) {
+        val targetScope = appScope ?: fallbackScope
+        if (job?.isActive != true && targetScope != null) {
+            start(targetScope)
+        } else if (listenerReady) {
+            refreshServerUrl()
+        }
     }
 
     // Close the sockets too — cancelling the job alone leaves accept() blocked and the port bound.
     fun stop() {
         job?.cancel(); eventJob?.cancel()
+        listenerReady = false
+        tlsActive = false
+        _serverUrlFlow.value = ""
         runCatching { serverSocket?.close() }; serverSocket = null
         runCatching { eventSocket?.close() }; eventSocket = null
         addLog("OK", "Web server stopped")
@@ -233,37 +304,155 @@ class InAppWebServer @Inject constructor(
 
     fun getLogs(): List<String> = synchronized(logs) { logs.toList() }
 
-    fun serverUrl(): String {
-        val wm = context.getSystemService(Context.WIFI_SERVICE) as WifiManager
-        val ip = wm.connectionInfo.ipAddress
-        val scheme = if (tlsActive) "https" else "http"
-        return "$scheme://${ip and 0xff}.${ip shr 8 and 0xff}.${ip shr 16 and 0xff}.${ip shr 24 and 0xff}:$port"
+    /** Resolves real LAN IPv4 (Ethernet, Wi-Fi, then legacy WifiManager). Compatible with minSdk 23. */
+    private fun resolveLocalIpv4(): String {
+        // 1. ConnectivityManager (API 23+): prefers active Ethernet / Wi-Fi link
+        runCatching {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            val active = cm?.activeNetwork
+            val caps = active?.let { cm.getNetworkCapabilities(it) }
+            val isLan = caps != null && (
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                )
+            if (active != null && isLan) {
+                val addrs = cm.getLinkProperties(active)?.linkAddresses.orEmpty()
+                    .mapNotNull { it.address as? Inet4Address }
+                    .filter { !it.isLoopbackAddress && !it.isLinkLocalAddress && !it.isAnyLocalAddress && !it.isMulticastAddress }
+                val best = addrs.firstOrNull { it.isSiteLocalAddress } ?: addrs.firstOrNull()
+                if (best != null && !best.hostAddress.isNullOrBlank()) return best.hostAddress!!
+            }
+        }
+
+        // 2. NetworkInterface enumeration (works on Ethernet/Wi-Fi on all Android TVs)
+        runCatching {
+            val skipPrefixes = listOf("lo", "tun", "tap", "ppp", "rmnet", "ccmni", "pdp", "dummy", "v4-", "ipsec", "utun", "wg")
+            val candidates = mutableListOf<Pair<Int, String>>()
+            val ifaces = NetworkInterface.getNetworkInterfaces()
+            while (ifaces != null && ifaces.hasMoreElements()) {
+                val nif = ifaces.nextElement()
+                if (!nif.isUp || nif.isLoopback || nif.isVirtual) continue
+                val name = nif.name?.lowercase(Locale.US).orEmpty()
+                if (skipPrefixes.any { name.startsWith(it) }) continue
+                val addrs = nif.inetAddresses
+                while (addrs.hasMoreElements()) {
+                    val addr = addrs.nextElement()
+                    if (addr !is Inet4Address) continue
+                    if (addr.isLoopbackAddress || addr.isLinkLocalAddress || addr.isAnyLocalAddress || addr.isMulticastAddress) continue
+                    val host = addr.hostAddress ?: continue
+                    val priority = when {
+                        (name.startsWith("eth") || name.startsWith("en")) && addr.isSiteLocalAddress -> 0
+                        (name.startsWith("wlan") || name.startsWith("wl")) && addr.isSiteLocalAddress -> 1
+                        addr.isSiteLocalAddress -> 2
+                        else -> 3
+                    }
+                    candidates += priority to host
+                }
+            }
+            val best = candidates.minByOrNull { it.first }?.second
+            if (!best.isNullOrBlank()) return best
+        }
+
+        // 3. Last fallback: legacy WifiManager (ignore 0.0.0.0)
+        runCatching {
+            @Suppress("DEPRECATION")
+            val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            @Suppress("DEPRECATION")
+            val ip = wm?.connectionInfo?.ipAddress ?: 0
+            if (ip != 0) {
+                return "${ip and 0xff}.${ip shr 8 and 0xff}.${ip shr 16 and 0xff}.${ip shr 24 and 0xff}"
+            }
+        }
+        return ""
     }
 
-    private fun handle(socket: Socket) {
+    private fun computeServerUrl(): String {
+        val ip = resolveLocalIpv4()
+        if (ip.isEmpty()) return ""
+        val scheme = if (tlsActive) "https" else "http"
+        return "$scheme://$ip:$port"
+    }
+
+    fun refreshServerUrl(): String {
+        val url = if (listenerReady) computeServerUrl() else ""
+        _serverUrlFlow.value = url
+        return url
+    }
+
+    fun serverUrl(): String {
+        if (!listenerReady) return ""
+        val url = computeServerUrl()
+        if (_serverUrlFlow.value != url) _serverUrlFlow.value = url
+        return url
+    }
+
+    private fun readHttpLine(input: InputStream, maxBytes: Int = 8192): String? {
+        val buf = ByteArrayOutputStream(128)
+        var count = 0
+        while (count < maxBytes) {
+            val b = input.read()
+            if (b == -1) return if (buf.size() == 0) null else buf.toString("ISO-8859-1")
+            if (b == '\n'.code) break
+            if (b != '\r'.code) {
+                buf.write(b)
+                count++
+            }
+        }
+        return buf.toString("ISO-8859-1")
+    }
+
+    private fun readExactBytes(input: InputStream, length: Int): ByteArray {
+        val data = ByteArray(length)
+        var offset = 0
+        while (offset < length) {
+            val n = input.read(data, offset, length - offset)
+            if (n == -1) break
+            offset += n
+        }
+        return if (offset == length) data else data.copyOf(offset)
+    }
+
+    private suspend fun handle(socket: Socket) {
+        var keepOpenForSse = false
         try {
-            val reader = BufferedReader(InputStreamReader(socket.getInputStream()))
+            socket.soTimeout = 12_000
+            socket.tcpNoDelay = true
+            val input = BufferedInputStream(socket.getInputStream(), 8192)
             val out = BufferedOutputStream(socket.getOutputStream())
-            val reqLine = reader.readLine() ?: return
-            val parts = reqLine.split(" ")
-            val method = parts.getOrNull(0) ?: "GET"
+            val reqLine = readHttpLine(input) ?: return
+            val parts = reqLine.trim().split(" ")
+            val method = parts.getOrNull(0)?.uppercase(Locale.US) ?: "GET"
             val path   = parts.getOrNull(1) ?: "/"
             val hdrs = mutableMapOf<String, String>()
-            var line = reader.readLine()
-            while (!line.isNullOrBlank()) {
-                val idx = line.indexOf(": ")
-                if (idx > 0) hdrs[line.substring(0, idx).lowercase()] = line.substring(idx + 2)
-                line = reader.readLine()
+            while (true) {
+                val line = readHttpLine(input) ?: break
+                if (line.isEmpty()) break
+                val idx = line.indexOf(':')
+                if (idx > 0) {
+                    hdrs[line.substring(0, idx).trim().lowercase(Locale.US)] = line.substring(idx + 1).trim()
+                }
+            }
+            if (hdrs["expect"]?.equals("100-continue", ignoreCase = true) == true) {
+                out.write("HTTP/1.1 100 Continue\r\n\r\n".toByteArray(Charsets.US_ASCII))
+                out.flush()
             }
             var body = ""
             if (method == "POST") {
-                val len = hdrs["content-length"]?.toIntOrNull() ?: 0
-                val buf = CharArray(len); reader.read(buf, 0, len); body = String(buf)
+                val len = (hdrs["content-length"]?.toIntOrNull() ?: 0).coerceIn(0, 1_048_576)
+                if (len > 0) {
+                    body = String(readExactBytes(input, len), Charsets.UTF_8)
+                }
             }
             val route = path.substringBefore('?')
             val query = path.substringAfter('?', "").split('&').filter { it.contains('=') }
-                .associate { it.substringBefore('=') to java.net.URLDecoder.decode(it.substringAfter('='), "UTF-8") }
+                .associate { pair ->
+                    val k = pair.substringBefore('=')
+                    val rawV = pair.substringAfter('=')
+                    k to runCatching { URLDecoder.decode(rawV, "UTF-8") }.getOrDefault(rawV)
+                }
             when {
+                route == "/favicon.ico" ->
+                    send(out, 204, "text/plain", "")
                 // Web server toggled OFF but still up for guests: block every management route,
                 // keep only the /guest* surface reachable.
                 !isEnabled && !route.startsWith("/guest") ->
@@ -272,28 +461,28 @@ class InAppWebServer @Inject constructor(
                             "<!DOCTYPE html><meta charset=UTF-8><body style='font-family:-apple-system,sans-serif;background:#0a0a0a;color:#888;padding:40px;text-align:center'><h2>Servidor web do celular desativado</h2><p>Ative na TV (Configurações &rarr; Sistema) para gerenciar seu token aqui.<br>A Fila de Convidados continua acessível.</p></body>"
                         else
                             "<!DOCTYPE html><meta charset=UTF-8><body style='font-family:-apple-system,sans-serif;background:#0a0a0a;color:#888;padding:40px;text-align:center'><h2>Phone web server is off</h2><p>Turn it on from the TV (Settings &rarr; System) to manage your token here.<br>The Guest Queue is still reachable.</p></body>")
-                method == "GET"  && path == "/"            -> send(out, 200, "text/html", html())
-                method == "GET"  && path == "/status"      -> send(out, 200, "application/json", status())
-                method == "GET"  && path == "/logs"        -> send(out, 200, "application/json", logsJson())
-                method == "GET"  && path == "/stream"      -> { handleSse(socket, out); return }
+                method == "GET"  && route == "/"             -> send(out, 200, "text/html", html())
+                method == "GET"  && route == "/status"       -> send(out, 200, "application/json", status())
+                method == "GET"  && route == "/logs"         -> send(out, 200, "application/json", logsJson())
+                method == "GET"  && route == "/stream"       -> { keepOpenForSse = true; handleSse(socket, out); return }
 
-                method == "GET"  && path == "/netlogs"     -> send(out, 200, "application/json", netLogsJson())
-                method == "GET"  && path == "/signin"      -> send(out, 200, "text/html", signInHtml(), "Cache-Control: no-store\r\n")
-                method == "GET"  && path == "/relay-status" -> send(out, 200, "application/json", "{\"active\":${signInRelay != null}}", "Cache-Control: no-store\r\n")
-                method == "GET"  && path == "/report"      -> send(out, 200, "text/plain", bugReport(), "Content-Disposition: attachment; filename=\"amtv-bugreport.txt\"\r\n")
-                method == "POST" && path == "/clear-crash"        -> { com.applemusicktv.util.CrashReporter.clear(context); addLog("OK", "Crash log cleared"); redirect(out, "/") }
-                method == "POST" && path == "/set-token"          -> { applyToken(parseField(body, "mut")); redirect(out, "/") }
-                method == "POST" && path == "/relay-input"        -> handleRelay(out, body)
-                method == "POST" && path == "/request-signin"     -> { signInRequests.tryEmit(Unit); redirect(out, "/signin") }
-                method == "POST" && path == "/clear-token"         -> { prefs.setMUT(""); addLog("WARN","Token cleared"); redirect(out, "/") }
-                method == "POST" && path == "/set-lyrics-offset"   -> { applyLyricsOffset(parseField(body, "offset")); redirect(out, "/") }
-                method == "POST" && path == "/set-beat-latency"    -> { applyBeatLatency(parseField(body, "latency")); redirect(out, "/") }
-                method == "POST" && path == "/set-crossfade"       -> { applyCrossfade(parseField(body, "crossfade")); redirect(out, "/") }
-            method == "POST" && path == "/set-standalone"      -> { applyStandalone(parseField(body, "standalone")); redirect(out, "/") }
-            method == "POST" && path == "/set-server-ip"       -> { applyServerIp(parseField(body, "serverip")); redirect(out, "/") }
-                method == "POST" && path == "/set-volume-leveling" -> { applyVolumeLeveling(parseField(body, "vol")); redirect(out, "/") }
-                method == "POST" && path == "/set-background-play" -> { applyBackgroundPlay(parseField(body, "bg")); redirect(out, "/") }
-                method == "POST" && path == "/set-guest-level"     -> { applyGuestLevel(parseField(body, "level")); redirect(out, "/") }
+                method == "GET"  && route == "/netlogs"      -> send(out, 200, "application/json", netLogsJson())
+                method == "GET"  && route == "/signin"       -> send(out, 200, "text/html", signInHtml(), "Cache-Control: no-store\r\n")
+                method == "GET"  && route == "/relay-status" -> send(out, 200, "application/json", "{\"active\":${signInRelay != null}}", "Cache-Control: no-store\r\n")
+                method == "GET"  && route == "/report"       -> send(out, 200, "text/plain", bugReport(), "Content-Disposition: attachment; filename=\"amtv-bugreport.txt\"\r\n")
+                method == "POST" && route == "/clear-crash"        -> { com.applemusicktv.util.CrashReporter.clear(context); addLog("OK", "Crash log cleared"); redirect(out, "/") }
+                method == "POST" && route == "/set-token"          -> { applyToken(parseField(body, "mut")); redirect(out, "/") }
+                method == "POST" && route == "/relay-input"        -> handleRelay(out, body)
+                method == "POST" && route == "/request-signin"     -> { signInRequests.tryEmit(Unit); redirect(out, "/signin") }
+                method == "POST" && route == "/clear-token"        -> { prefs.setMUT(""); addLog("WARN", "Token cleared"); redirect(out, "/") }
+                method == "POST" && route == "/set-lyrics-offset"  -> { applyLyricsOffset(parseField(body, "offset")); redirect(out, "/") }
+                method == "POST" && route == "/set-beat-latency"   -> { applyBeatLatency(parseField(body, "latency")); redirect(out, "/") }
+                method == "POST" && route == "/set-crossfade"      -> { applyCrossfade(parseField(body, "crossfade")); redirect(out, "/") }
+                method == "POST" && route == "/set-standalone"     -> { applyStandalone(parseField(body, "standalone")); redirect(out, "/") }
+                method == "POST" && route == "/set-server-ip"      -> { applyServerIp(parseField(body, "serverip")); redirect(out, "/") }
+                method == "POST" && route == "/set-volume-leveling" -> { applyVolumeLeveling(parseField(body, "vol")); redirect(out, "/") }
+                method == "POST" && route == "/set-background-play" -> { applyBackgroundPlay(parseField(body, "bg")); redirect(out, "/") }
+                method == "POST" && route == "/set-guest-level"    -> { applyGuestLevel(parseField(body, "level")); redirect(out, "/") }
                 // Guest Queue (S6) — all routes 403 unless level != Off AND the ?t= token is current.
                 method == "GET"  && route == "/guest"          -> if (guestAuthorized(query)) send(out, 200, "text/html", guestHtml(query["t"] ?: ""), "Cache-Control: no-store\r\n") else send(out, 403, "text/plain", if (com.applemusicktv.util.AppLocale.isPortuguese()) "A Fila de Convidados está desativada ou este link expirou. Peça para a TV mostrar um novo QR code." else "Guest queue is off, or this link expired. Ask the TV to show a fresh QR code.")
                 method == "GET"  && route == "/guest-api"      -> if (guestAuthorized(query)) send(out, 200, "application/json", guestApiJson(), "Cache-Control: no-store\r\n") else send(out, 403, "application/json", "{\"error\":\"forbidden\"}")
@@ -301,11 +490,15 @@ class InAppWebServer @Inject constructor(
                 method == "POST" && route == "/guest-add"      -> handleGuestAdd(out, query, body)
                 method == "POST" && route == "/guest-move"     -> handleGuestMove(out, query, body)
                 method == "POST" && route == "/guest-transport" -> handleGuestTransport(out, query, body)
-                method == "POST" && route == "/guest-play"      -> handleGuestPlay(out, query, body)
+                method == "POST" && route == "/guest-play"     -> handleGuestPlay(out, query, body)
                 else -> send(out, 404, "text/plain", "Not found")
             }
-            out.flush(); socket.close()
-        } catch (_: Exception) {}
+            out.flush()
+            if (socket !is SSLSocket) runCatching { socket.shutdownOutput() }
+        } catch (_: Exception) {
+        } finally {
+            if (!keepOpenForSse) runCatching { socket.close() }
+        }
     }
 
     private fun applyBeatLatency(raw: String) {
@@ -369,15 +562,17 @@ class InAppWebServer @Inject constructor(
     }
 
 
-    private fun handleEvent(socket: Socket) {
+    private suspend fun handleEvent(socket: Socket) {
         try {
             socket.soTimeout = 0
             socket.tcpNoDelay = true
-            val reader = BufferedReader(InputStreamReader(socket.getInputStream()))
+            val input = BufferedInputStream(socket.getInputStream(), 4096)
             val out = socket.getOutputStream()
             // Drain HTTP request headers
-            var line = reader.readLine()
-            while (!line.isNullOrBlank()) { line = reader.readLine() }
+            while (true) {
+                val line = readHttpLine(input) ?: break
+                if (line.isEmpty()) break
+            }
             val header = "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\nAccess-Control-Allow-Origin: *\r\n\r\n"
             out.write(header.toByteArray()); out.flush()
             // Dump EVERYTHING on connect: network request log + full app log backlog,
@@ -389,26 +584,33 @@ class InAppWebServer @Inject constructor(
             for (l in backlog) { out.write("${l}\n".toByteArray()) }
             out.write("===== LIVE =====\n".toByteArray()); out.flush()
             eventClients.add(out)
-            try { while (!socket.isClosed) Thread.sleep(500) } catch (_: Exception) {}
+            try { while (!socket.isClosed) delay(500) } catch (_: Exception) {}
             eventClients.remove(out)
-        } catch (_: Exception) {}
-        try { socket.close() } catch (_: Exception) {}
+        } catch (_: Exception) {
+        } finally {
+            runCatching { socket.close() }
+        }
     }
 
-    private fun handleSse(socket: Socket, out: BufferedOutputStream) {
-        val header = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\nAccess-Control-Allow-Origin: *\r\n\r\n"
-        out.write(header.toByteArray()); out.flush()
-        sseClients.add(out)
-        try { while (!socket.isClosed) Thread.sleep(1000) } catch (_: Exception) {}
-        sseClients.remove(out)
-        try { socket.close() } catch (_: Exception) {}
+    private suspend fun handleSse(socket: Socket, out: BufferedOutputStream) {
+        try {
+            socket.soTimeout = 0
+            val header = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\nAccess-Control-Allow-Origin: *\r\n\r\n"
+            out.write(header.toByteArray()); out.flush()
+            sseClients.add(out)
+            try { while (!socket.isClosed) delay(1000) } catch (_: Exception) {}
+            sseClients.remove(out)
+        } finally {
+            runCatching { socket.close() }
+        }
     }
 
     private fun send(out: BufferedOutputStream, code: Int, type: String, body: String, extra: String = "") {
-        val bytes = body.toByteArray()
-        val status = mapOf(200 to "OK", 302 to "Found", 303 to "See Other", 400 to "Bad Request", 403 to "Forbidden", 404 to "Not Found", 409 to "Conflict", 503 to "Service Unavailable")[code] ?: "Error"
+        val bytes = body.toByteArray(Charsets.UTF_8)
+        val status = mapOf(200 to "OK", 204 to "No Content", 302 to "Found", 303 to "See Other", 400 to "Bad Request", 403 to "Forbidden", 404 to "Not Found", 409 to "Conflict", 503 to "Service Unavailable")[code] ?: "Error"
         val resp = "HTTP/1.1 $code $status\r\nContent-Type: $type; charset=utf-8\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n$extra\r\n"
-        out.write(resp.toByteArray()); out.write(bytes)
+        out.write(resp.toByteArray(Charsets.US_ASCII))
+        if (bytes.isNotEmpty()) out.write(bytes)
     }
 
     private fun redirect(out: BufferedOutputStream, to: String) = send(out, 303, "text/plain", "", "Location: $to\r\n")
@@ -467,10 +669,10 @@ class InAppWebServer @Inject constructor(
             .toString()
     }
 
-    private fun guestSearchJson(q: String): String {
+    private suspend fun guestSearchJson(q: String): String {
         val term = q.trim().take(120)
         if (term.isEmpty()) return "[]"
-        val songs = runBlocking { repo.search(term, 15) }.getOrNull()?.songs.orEmpty()
+        val songs = repo.search(term, 15).getOrNull()?.songs.orEmpty()
         val arr = org.json.JSONArray()
         songs.forEach { s ->
             arr.put(org.json.JSONObject()

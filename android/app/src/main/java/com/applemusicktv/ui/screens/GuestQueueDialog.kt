@@ -33,12 +33,18 @@ import com.applemusicktv.util.QrCode
 fun GuestQueueDialog(
     guestPrefs: GuestQueuePreferences,
     serverUrl: String,
+    onEnsureServer: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
-    LaunchedEffect(Unit) { guestPrefs.rotateToken() }
+    LaunchedEffect(Unit) {
+        onEnsureServer()
+        guestPrefs.rotateToken()
+    }
     val level by guestPrefs.level.collectAsState()
     val token by guestPrefs.token.collectAsState()
-    val url = remember(serverUrl, token) { "$serverUrl/guest?t=$token" }
+    val url = remember(serverUrl, token) {
+        if (serverUrl.isNotBlank() && token.isNotBlank()) "$serverUrl/guest?t=$token" else ""
+    }
     // One requester per level row so initial focus can land on the SELECTED level
     // (not blindly the first row); retry a few frames like GetInfoDialog.
     val rowFocus = remember { GuestLevel.entries.map { FocusRequester() } }
@@ -53,12 +59,24 @@ fun GuestQueueDialog(
                     // Left: QR + link (token rotates on open). Kept compact so the right column
                     // gets the room its hints need.
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        GuestQr(url)
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            url, fontSize = 10.sp, color = Color(0xFF6E6E70), maxLines = 2,
-                            modifier = Modifier.width(188.dp),
-                        )
+                        if (url.isNotBlank()) {
+                            GuestQr(url)
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                url, fontSize = 10.sp, color = Color(0xFF6E6E70), maxLines = 2,
+                                modifier = Modifier.width(188.dp),
+                            )
+                        } else {
+                            Box(
+                                Modifier.size(196.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x18FFFFFF)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    androidx.compose.ui.res.stringResource(com.applemusicktv.R.string.onb_starting_server),
+                                    fontSize = 12.sp, color = Color(0xFF9A9A9C),
+                                )
+                            }
+                        }
                     }
                     // Right: title + a segmented permission picker. Wider than before so every hint
                     // shows in full (they were being cut off). Selected row = red-tint fill + check,
@@ -92,7 +110,13 @@ fun GuestQueueDialog(
                                     Modifier.fillMaxWidth().padding(start = 48.dp).height(1.dp).background(Color(0x12FFFFFF)),
                                 )
                                 AmClickBox(
-                                    onClick = { guestPrefs.setLevel(l) },
+                                    onClick = {
+                                        guestPrefs.setLevel(l)
+                                        if (l != GuestLevel.OFF) {
+                                            guestPrefs.setEnabled(true)
+                                            onEnsureServer()
+                                        }
+                                    },
                                     shape = RoundedCornerShape(if (i == 0) 12.dp else 0.dp),
                                     containerColor = if (selected) Color(0x240091FF) else Color.Transparent,
                                     focusedColor = if (selected) Color(0x3A0091FF) else Color(0x1FFFFFFF),
